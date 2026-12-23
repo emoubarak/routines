@@ -1,0 +1,13 @@
+# Example: a daily summary. Set actif = true, then: python3 -I routines.py appliquer
+nom = "Daily work summary"
+description = "What changed since yesterday, in five lines"
+quand = "Mon..Fri *-*-* 08:30"
+moteur = "sonnet"
+consigne = """
+Read the git history of the repositories in the current folder since yesterday (read only).
+Write a summary of at most five lines: what changed, what looks unfinished.
+"""
+sortie = "resultat"
+notifier = "toujours"
+delai_max = 10
+actif = false

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<title>Routines</title>
+<link rel="icon" href="/favicon.svg">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<!-- phone status bar = page background (light or dark); theme.js follows the theme button -->
+<meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<script src="/theme.js"></script>
+<link rel="stylesheet" href="/apple-ui.css">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="app">
+  <aside class="side" aria-label="Navigation">
+    <div class="marque"><img src="/icons/icon-192.png" alt="" width="28" height="28"><span>Routines</span></div>
+    <button class="btn pri nouvelle" id="nouvelle" type="button" aria-label="New task"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg><span>New task</span></button>
+    <nav id="nav"></nav>
+    <div class="side-bas">
+      <button class="btn ghost" id="theme" type="button" title="Switch between light and dark"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></svg><span>Theme</span></button>
+      <div class="lu muted" id="lu" role="status"></div>
+    </div>
+  </aside>
+  <main id="vue" tabindex="-1"><div class="page"><div class="squelette"></div><div class="squelette"></div></div></main>
+</div>
+<dialog id="dlg" aria-labelledby="dlg-titre"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="/vendor/marked.min.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

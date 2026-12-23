@@ -1,0 +1,10 @@
+# Example: a draft that waits for approval. No AI needed: press "Run" in the page, or
+#   python3 -I routines.py lancer announcement-draft
+nom = "Announcement draft"
+description = "Prepares a post that stays in To review until you approve it"
+quand = "Fri *-*-* 17:00"
+moteur = "script"
+commande = ["python3", "-I", "examples/draft_announcement.py"]
+sortie = "brouillons"
+delai_max = 5
+actif = false

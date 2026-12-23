@@ -1,0 +1,15 @@
+# Example: a weekly research with one retry. Set actif = true, then: python3 -I routines.py appliquer
+nom = "Weekly research"
+description = "New releases worth reading about"
+quand = "Mon *-*-* 09:00"
+moteur = "sonnet"
+consigne = """
+Look for releases of systemd and Python published in the last seven days.
+List each with its date, a link to the official announcement and one line on what changes.
+If nothing was published, say so.
+"""
+sortie = "resultat"
+delai_max = 30
+reessais = 1
+reessai_min = 30
+actif = false

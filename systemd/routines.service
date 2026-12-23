@@ -1,0 +1,13 @@
+[Unit]
+Description=Routines: page of the scheduled AI tasks
+After=network-online.target
+
+[Service]
+# edit the path if the repository is not in ~/routines
+ExecStart=/usr/bin/python3 -I %h/routines/serveur.py
+Environment=HOST=127.0.0.1 PORT=8410
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
