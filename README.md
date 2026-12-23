@@ -25,7 +25,7 @@ The picture is a render of the page after running `tasks/announcement-draft.toml
 - Linux with a systemd user session (`systemctl --user`, `systemd-run`, `systemd-analyze`).
 - Python 3.11 or later. No Python packages.
 - Per engine, only if you use it: `claude`, `agy`, `pi` with llama-swap, `opencode`, or
-  [browser-agents](https://github.com/emoubarak/browser-agents).
+  browser-agents (a separate browser task runner, expected in the projects folder).
 
 ## Install and use
 
