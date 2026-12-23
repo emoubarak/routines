@@ -44,7 +44,7 @@ _inv = {"t": 0.0, "d": None}
 _inv_calcul = threading.Lock()
 # the page only runs its own scripts: a booby-trapped link or HTML in a result cannot call anything
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; connect-src 'self'; "
-       "font-src 'self'; frame-ancestors 'self' " + os.environ.get("ROUTINES_FRAME", "'none'") + "; base-uri 'none'; form-action 'self'")
+       "font-src 'self'; frame-ancestors 'self' " + os.environ.get("ROUTINES_FRAME", "") + "; base-uri 'none'; form-action 'self'")
 CHAMPS_PAGE = {"nom", "description", "quand", "moteur", "consigne", "projet", "profil", "sites", "sortie", "notifier", "delai_max"}
 def hotes_permis() -> set[str]:
     port = os.environ.get("PORT", "8410")

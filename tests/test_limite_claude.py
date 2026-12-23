@@ -1,7 +1,7 @@
 """The subscription usage limit and a run cut by a reboot: a fake `claude` returns each real message, an unknown one and
 a success. Same sandbox as test_routines (systemd faked).
 python3 -I -m unittest discover -s tests"""
-import contextlib, io, json, os, sys, time, unittest
+import io, json, os, sys, time, unittest
 from pathlib import Path
 from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -146,12 +146,12 @@ class LimiteDansUnPassage(Base):
     def test_local_fallback_of_the_auto_engine(self):
         MSG.write_text(MESSAGES["cinq"])
         fiche("lim-auto", 'nom = "Lim auto"\nquand = "daily"\nmoteur = "auto"\nconsigne = "do it"\n')
-        with mock.patch.object(ia, "resoudre", lambda c: "sonnet"), mock.patch.object(ia, "local_charge", lambda: True), \
+        with mock.patch.object(ia, "resoudre", lambda c: "sonnet"), mock.patch.object(ia, "local_charge", lambda: "local:some-model"), \
                 mock.patch.object(routines, "_ram_disponible_go", lambda: 999.0):
             self.assertEqual(routines.lancer("lim-auto"), 0)
         j = routines.passage("lim-auto", routines.passages("lim-auto")[0]["passage"])
         self.assertEqual(j["statut"], "ok")
-        self.assertEqual(j["repli"], "local:local-model")
+        self.assertEqual(j["repli"], "local:some-model")
         self.assertIn("run by the local model instead", j["resume"])
         self.assertIn("switching to the loaded local model now", j["journal"])
         self.assertIn("local answer", j["resultat"])
@@ -160,7 +160,7 @@ class LimiteDansUnPassage(Base):
     def test_no_fallback_without_a_loaded_model(self):
         MSG.write_text(MESSAGES["session"])
         fiche("lim-auto2", 'nom = "Lim auto2"\nquand = "daily"\nmoteur = "auto"\nconsigne = "do it"\n')
-        with mock.patch.object(ia, "resoudre", lambda c: "sonnet"), mock.patch.object(ia, "local_charge", lambda: False):
+        with mock.patch.object(ia, "resoudre", lambda c: "sonnet"), mock.patch.object(ia, "local_charge", lambda: ""):
             routines.lancer("lim-auto2")
         self.assertEqual(routines.passages("lim-auto2")[0]["statut"], "limite")
 
@@ -231,7 +231,7 @@ class UneReponse(Base):
     def test_limite_dans_la_page(self):
         for m in MESSAGES.values():
             MSG.write_text(m)
-            with mock.patch.object(ia, "local_charge", lambda: False):
+            with mock.patch.object(ia, "local_charge", lambda: ""):
                 with self.assertRaises(ia.LimiteClaude) as e:
                     ia.une_reponse("haiku", "sys", "texte")
                 self.assertIn("resets around", str(e.exception))
@@ -249,9 +249,9 @@ class UneReponse(Base):
             def __exit__(self, *a):
                 return False
         corps = json.dumps({"choices": [{"message": {"content": "local"}, "finish_reason": "stop"}]}).encode()
-        with mock.patch.object(ia, "local_charge", lambda: True), mock.patch.object(ia.urllib.request, "urlopen", lambda *a, **k: Rep(corps)):
+        with mock.patch.object(ia, "local_charge", lambda: "local:some-model"), mock.patch.object(ia.urllib.request, "urlopen", lambda *a, **k: Rep(corps)):
             texte, meta = ia.une_reponse("haiku", "sys", "texte")
-        self.assertEqual((texte, meta["moteur"]), ("local", "local:local-model"))
+        self.assertEqual((texte, meta["moteur"]), ("local", "local:some-model"))
         self.assertIn("answered by the local model", meta["repli"])
 
     def test_inconnu_et_succes(self):

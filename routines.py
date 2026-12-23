@@ -20,13 +20,11 @@ schedule, the launcher, the runs and the drafts to approve. Standard library onl
 from __future__ import annotations
 
 import copy
-import csv
 import fcntl
 import json
 import os
 import re
 import shlex
-import shutil
 import signal
 import subprocess
 import sys
@@ -83,7 +81,7 @@ NOMS_TYPES = {str: "text", bool: "true or false", list: "a list", int: "a whole 
 STATUTS_B = ("a_valider", "valide", "rejete", "publie")
 
 
-# ---- fiches --------------------------------------------------------------------------------------------------------
+# ---- task sheets --------------------------------------------------------------------------------------------------------
 
 def lire_fiche(chemin: Path) -> dict:
     with open(chemin, "rb") as f:
@@ -548,7 +546,7 @@ def _appliquer() -> list[str]:
             r = _systemctl("enable", "--now", timer)
             faits.append(f"enabled {timer}" if r.returncode == 0 else f"error: systemd refuses {timer}: {r.stderr.strip()[-200:]}")
         elif ident not in pauses and change:
-            _systemctl("restart", timer)   # nouvelle heure prise en compte
+            _systemctl("restart", timer)   # pick up the new time
     return faits
 
 
@@ -577,7 +575,7 @@ def demander_lancement(ident: str) -> None:
         raise Refus(f"systemd refuses to start it: {p.stderr.strip()[-200:]}")
 
 
-# ---- passages -------------------------------------------------------------------------------------------------------
+# ---- runs -------------------------------------------------------------------------------------------------------
 
 def dossier_passages(ident: str) -> Path:
     return DONNEES / "passages" / ident
@@ -810,7 +808,7 @@ def marquer_publie(ident: str, horodatage: str, bid: str, lien: str = "") -> dic
     raise Refus("draft not found")
 
 
-# ---- lancer un passage ----------------------------------------------------------------------------------------------
+# ---- start a run ----------------------------------------------------------------------------------------------
 
 _ARRET_PC = [False]
 
@@ -945,7 +943,7 @@ def programmer_reessai(t: dict, j: dict) -> int | None:
     is no attempt left (reessais reached, task inactive, paused or waiting)."""
     if j.get("statut") not in ("echec", "delai", "interrompu") or not t.get("actif", True) or t.get("attente"):
         return None
-    if etat().get("pauses", {}).get(t["id"]):   # en pause
+    if etat().get("pauses", {}).get(t["id"]):   # paused
         return None
     deja = _echecs_d_affilee(t["id"]) - (1 if j.get("par") in ("reessai", "rattrapage") else 0)
     if deja >= int(t.get("reessais", 1)) or j.get("par") in ("reessai", "rattrapage") and deja + 1 >= int(t.get("reessais", 1)):
@@ -1243,13 +1241,14 @@ def _limite_claude(t, d, journal, lim: dict, cout) -> dict:
         if (d / f).exists():
             (d / f).replace(d / f.replace(".", "-avant-limite.", 1))
             journal.write(f"{f} written before the limit kept aside as {f.replace('.', '-avant-limite.', 1)}\n")
-    if t.get("_auto") and not t.get("_repli") and ia.local_charge():
+    local = ia.local_charge() if t.get("_auto") and not t.get("_repli") else ""
+    if local:
         journal.write("switching to the loaded local model now (auto engine fallback)\n")
         reste = int(t["delai_max"]) * 60 - (time.monotonic() - t.get("_t0", time.monotonic()))
-        res = _executer({**t, "moteur": "local:local-model", "apres": [], "_repli": True,
+        res = _executer({**t, "moteur": local, "apres": [], "_repli": True,
                          "delai_max": max(1, int(reste // 60))}, d, journal)   # the run's time limit, not a new one
         res["resume"] = (f"Claude {lim['libelle']} reached: run by the local model instead. " + (res.get("resume") or "")).strip()
-        res["repli"] = "local:local-model"
+        res["repli"] = local
         if cout:
             res["cout"] = (res.get("cout") or 0) + cout
         return res

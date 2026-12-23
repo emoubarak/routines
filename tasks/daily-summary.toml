@@ -3,6 +3,8 @@ nom = "Daily work summary"
 description = "What changed since yesterday, in five lines"
 quand = "Mon..Fri *-*-* 08:30"
 moteur = "sonnet"
+# The task runs in this repository unless you name the folder to summarise:
+# dossier = "~/repos"
 consigne = """
 Read the git history of the repositories in the current folder since yesterday (read only).
 Write a summary of at most five lines: what changed, what looks unfinished.

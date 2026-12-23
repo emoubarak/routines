@@ -48,7 +48,7 @@ a.discret{display:block;font-size:13px;color:var(--mut);margin-top:8px;padding:0
 details.suite>.lignes{margin:8px -16px -12px;box-shadow:none;border-radius:0 0 14px 14px;border-top:.5px solid var(--line2)}
 details.suite>p{margin:20px 0 0;font-size:13.5px}
 .lignes+details.suite{margin-top:10px}
-/* lignes de liste */
+/* list rows */
 .lignes{background:var(--card);border-radius:var(--r);box-shadow:var(--shadow);overflow:hidden}
 .ligne{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1.1fr) minmax(0,.9fr) minmax(0,1fr) auto;gap:14px;align-items:center;padding:13px 18px;color:inherit;text-decoration:none}
 .ligne+.ligne{box-shadow:0 -.5px 0 var(--line2)}
@@ -68,7 +68,7 @@ a.ligne,.ligne.cliquable{cursor:pointer;text-decoration:none}a.ligne:active,.lig
 .puce.src{background:var(--accsoft);color:var(--acc)}
 .puce.nature{font-weight:700;color:var(--fg)}.puce.n-rep{background:var(--accsoft);color:var(--acc)}.puce.n-msg{background:var(--okb);color:var(--ok)}
 .vide{background:var(--card);border-radius:var(--r);box-shadow:var(--shadow);color:var(--mut);font-size:14px;padding:22px;text-align:center;display:grid;gap:12px;justify-items:center}
-/* alertes */
+/* alerts */
 .alertes{display:grid;gap:10px}
 .alerte{background:var(--card);border-radius:14px;box-shadow:var(--shadow);padding:13px 16px 13px 14px;display:grid;grid-template-columns:auto 1fr auto;gap:4px 12px;align-items:center;border-left:4px solid var(--idle)}
 .alerte.grave{border-left-color:var(--bad)}.alerte.attention{border-left-color:var(--warn)}.alerte.info{border-left-color:var(--run)}.alerte.ok{border-left-color:var(--ok)}
@@ -77,7 +77,7 @@ a.ligne,.ligne.cliquable{cursor:pointer;text-decoration:none}a.ligne:active,.lig
 .alerte.grave .ic{background:var(--badb);color:var(--bad)}.alerte.attention .ic{background:var(--warnb);color:var(--warn)}.alerte.info .ic{background:var(--runb);color:var(--run)}.alerte.ok .ic{background:var(--okb);color:var(--ok)}
 .alerte b{font-size:14.5px}.alerte .det{color:var(--mut);font-size:13px;margin-top:2px}
 .alerte .cs{display:flex;gap:6px;flex-wrap:wrap}
-/* filtres */
+/* filters */
 .filtres{display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap;background:var(--card);border-radius:var(--r);box-shadow:var(--shadow);padding:12px 14px;margin-bottom:16px}
 .filtres .lab{font-size:12.5px;color:var(--mut);font-weight:600}
 .filtres input[type=search]{min-width:220px;flex:1;background:var(--zone)}
@@ -100,7 +100,7 @@ details.pli[open] summary{margin-bottom:-2px}
 .md :first-child{margin-top:0}.md table{font-size:13.5px}.md td,.md th{border-top:.5px solid var(--line2);padding:6px 10px}
 .md blockquote{margin:0;padding:4px 14px;border-left:3px solid var(--line2);color:var(--mut)}
 .md pre{background:var(--zone);padding:12px;border-radius:10px;overflow:auto}
-/* brouillons */
+/* drafts */
 .groupe-b{margin-top:22px}
 .groupe-b>.head{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin-bottom:10px}
 .groupe-b>.head h3 a{color:inherit}
@@ -133,7 +133,7 @@ details.pli[open] summary{margin-bottom:-2px}
 .brouillon .bas .info{margin-left:auto;font-size:12.5px;color:var(--mut)}
 .brouillon .bas .info.trop{color:var(--bad);font-weight:600}
 .note{font-size:13px;color:var(--mut);background:var(--zone);border-radius:12px;padding:10px 14px;margin-bottom:14px}
-/* dialogue */
+/* dialog */
 dialog{--dlg-h:calc(100dvh - 48px);border:0;border-radius:20px;padding:0;background:var(--card);color:var(--fg);box-shadow:var(--shadow2);width:min(720px,calc(100vw - 32px));max-height:var(--dlg-h)}
 dialog::backdrop{background:rgba(0,0,0,.45);backdrop-filter:blur(2px)}
 .dlg{display:grid;gap:14px;padding:22px 24px;max-height:var(--dlg-h);overflow:auto;overscroll-behavior:contain}
@@ -161,7 +161,7 @@ dialog::backdrop{background:rgba(0,0,0,.45);backdrop-filter:blur(2px)}
 .menu button:focus{background:var(--acc);color:var(--accfg);outline:0}
 @media (hover:hover){.menu button:hover{background:var(--acc);color:var(--accfg)}.menu button:hover .h{color:inherit}}
 .menu .rare{font-size:10.5px;font-weight:700;background:var(--warnb);color:var(--warn);border-radius:99px;padding:1px 7px}
-/* attente */
+/* waiting */
 .squelette{height:86px;border-radius:var(--r);background:linear-gradient(90deg,var(--zone),var(--bg2),var(--zone));background-size:200% 100%;animation:sq 1.2s infinite linear;margin-bottom:12px}
 @keyframes sq{to{background-position:-200% 0}}
 .btn .rond{width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:tourne .7s linear infinite}

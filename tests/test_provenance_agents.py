@@ -55,13 +55,12 @@ class ProvenanceAgents(unittest.TestCase):
         for cmd, env in self.appels:
             self.assertEqual(env.get(CLE), "routine:weekly-check")
             self.assertTrue(CLE_VALIDE.match(env[CLE]), env[CLE])
-            self.assertEqual(env.get("PATH"), os.environ.get("PATH"))   # l'environnement habituel reste intact
+            self.assertEqual(env.get("PATH"), os.environ.get("PATH"))   # the usual environment is untouched
         # `task add` recorded the task, and `task show` returns it with the same provenance
         self.assertEqual(self.back_office["created_by"], "routine:weekly-check")
 
     def test_provenance_identique_entre_passage_essai_et_rattrapage(self):
         # the systemd unit differs between runs: the provenance goes through the requested key, always the same
-        # goes through the requested key, always the same
         t = self._tache()
         for par in ("planifie", "reessai", "rattrapage"):
             self.appels.clear()

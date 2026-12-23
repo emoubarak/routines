@@ -16,14 +16,14 @@ const STATUTS = {ok: ["ok", "Succeeded"], echec: ["bad", "Failed"], delai: ["bad
 const BST = {a_valider: ["warn", "To review"], valide: ["ok", "Approved"], rejete: ["idle", "Rejected"], publie: ["run", "Published"]};
 const titreB = t => String(t || "");
 const PAR = {minuteur: "by the schedule", page: "from the page", terminal: "from the terminal", reessai: "as a retry", rattrapage: "as a catch-up"};
-// ---- utilitaires --------------------------------------------------------------------------------------------------
+// ---- helpers --------------------------------------------------------------------------------------------------
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const ic = (n, t = 18) => `<svg width="${t}" height="${t}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONES[n] || ""}</svg>`;
 const pill = (cls, txt) => `<span class="pill ${cls}">${esc(txt)}</span>`;
 const statut = s => pill(...(STATUTS[s] || ["idle", s || "unknown"]));
 // Failure settled since (a later run succeeded): shown as "Fixed", not "Failed"
 const fixe = j => j.regle === "resolu" && j.regle_par;
-const texteFixe = j => `Fixed: ${""}run of ${quandDate(j.regle_par.debut)} succeeded`;
+const texteFixe = j => `Fixed: run of ${quandDate(j.regle_par.debut)} succeeded`;
 const statutJ = j => fixe(j) ? `<span class="pill ok" title="${esc(texteFixe(j))}">Fixed</span>` : statut(j.statut);
 const plur = (n, mot, pluriel = mot + "s") => `${n} ${n === 1 ? mot : pluriel}`;
 const JOURS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], MOIS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -246,7 +246,7 @@ function echecsOuverts(regle) {
 const FREQUENT = /^(every \d+ min|every minute)/;
 const ligneProch = p => `<a class="ligne l-proch" href="${esc(p.lien)}"><div class="nom">${esc(p.nom)}</div><div class="cel">${prochainCell(p.quand)}</div><div class="cel"><span class="puce ${p.src === "Routines" ? "src" : ""}">${p.src}</span></div><div class="cel cache-m"></div><div></div></a>`;
 
-// ---- Aujourd'hui -------------------------------------------------------------------------------------------------------
+// ---- Today -------------------------------------------------------------------------------------------------------
 function prochainsTous(heures) {
   const lim = S.etat.maintenant + heures * 3600, out = [];
   for (const t of S.etat.taches) if (t.prochain && t.prochain < lim) out.push({nom: t.nom, quand: t.prochain, src: "Routines", lien: `#task/${t.id}`, frequent: FREQUENT.test(t.quand_texte || "")});
@@ -316,7 +316,7 @@ function lignePassage(j) {
     <div>${statutJ(j)}</div></a>`;
 }
 
-// ---- Planning ----------------------------------------------------------------------------------------------------------
+// ---- Schedule ----------------------------------------------------------------------------------------------------------
 function planning() {
   const e = S.etat, f = S.f, q = f.q.trim().toLowerCase();
   const garde = (nom, extra = "") => !q || (nom + " " + extra).toLowerCase().includes(q);
@@ -402,7 +402,7 @@ function ligneMinuteur(m) {
 const PLATEFORMES = {tiktok: "TikTok", facebook: "Facebook", instagram: "Instagram", youtube: "YouTube", linkedin: "LinkedIn", x: "X", telegram: "Telegram"};
 const nomPlateforme = p => { const k = String(p || "").split(" ")[0].toLowerCase(); return PLATEFORMES[k] || (k ? k.charAt(0).toUpperCase() + k.slice(1) : "No platform"); };
 const nomProjet = p => p ? p.split(/[-_]/).map(m => m.charAt(0).toUpperCase() + m.slice(1)).join(" ") : "No project";
-const nomNature = n => { const l = n; return l ? l.charAt(0).toUpperCase() + l.slice(1) : "Other"; };
+const nomNature = n => { return n ? n.charAt(0).toUpperCase() + n.slice(1) : "Other"; };
 const BRIQUES_B = [
   {k: "bpr", nom: "Project", tous: "All projects", val: b => b.projet || "", lib: nomProjet, puces: true},
   {k: "bpf", nom: "Platform", tous: "All platforms", val: b => nomPlateforme(b.plateforme), lib: v => v},
@@ -473,7 +473,7 @@ function visionneuse(bouton) {
 function carteBrouillon(b) {
   const cle = `${b.tache}/${b.passage}/${b.id}`, texte = S.edits[cle] ?? b.texte, fige = b.statut === "publie";
   const modifie = texte !== b.propose;
-  return `<article class="brouillon ${esc(b.statut)}" data-cle="${esc(cle)}"><div class="haut"><b>${esc(titreB(b.titre) || "Draft " + b.id)}</b>${b.nature ? `<span class="puce nature ${""}">${esc(b.nature)}</span>` : ""}${b.plateforme ? `<span class="puce">${esc(b.plateforme)}</span>` : ""}${pill(...(b.arrete ? ["idle", "Conversation stopped"] : BST[b.statut] || BST.a_valider))}${lienExterne(b.lien) ? `<a href="${esc(b.lien)}" target="_blank" rel="noopener">Open ↗</a>` : ""}</div>
+  return `<article class="brouillon ${esc(b.statut)}" data-cle="${esc(cle)}"><div class="haut"><b>${esc(titreB(b.titre) || "Draft " + b.id)}</b>${b.nature ? `<span class="puce nature">${esc(b.nature)}</span>` : ""}${b.plateforme ? `<span class="puce">${esc(b.plateforme)}</span>` : ""}${pill(...(b.arrete ? ["idle", "Conversation stopped"] : BST[b.statut] || BST.a_valider))}${lienExterne(b.lien) ? `<a href="${esc(b.lien)}" target="_blank" rel="noopener">Open ↗</a>` : ""}</div>
     ${mediasB(b)}${conversationB(b, texte, fige, modifie)}
     <div class="bas">${b.statut === "a_valider" ? `<button class="btn pri" data-b="valider">Approve</button><button class="btn bad" data-b="rejeter">Reject</button>${b.ref ? `<button class="btn" data-b="arreter" title="Rejects this draft and prepares nothing more for this comment thread or conversation">Stop conversation</button>` : ""}` : fige ? "" : `<button class="btn" data-b="remettre">Back to review</button>`}
       ${!fige && modifie && b.statut !== "a_valider" ? `<button class="btn" data-b="modifier">Save text</button>` : ""}
@@ -496,7 +496,7 @@ const longueurB = t => t.split(/\s+/).filter(Boolean).join(" ").length;
 const trop = (t, lim) => !!lim && longueurB(t) > lim;
 const compteB = (t, lim) => lim ? `${longueurB(t)} / ${lim} characters${longueurB(t) > lim ? ", too long to approve" : ""}` : plur(t.length, "character");
 
-// ---- Historique ---------------------------------------------------------------------------------------------------------
+// ---- History ---------------------------------------------------------------------------------------------------------
 function historique() {
   const f = S.f, q = f.hq.trim().toLowerCase();
   const filtre = j => (f.hst === "tous" || (f.hst === "echecs" ? ["echec", "delai", "interrompu"].includes(j.statut) : j.statut === f.hst)) && (!q || (j.nom + " " + j.resume).toLowerCase().includes(q));
@@ -536,7 +536,7 @@ async function tache(id) {
   return h;
 }
 
-// ---- Un passage ----------------------------------------------------------------------------------------------------------
+// ---- One run ----------------------------------------------------------------------------------------------------------
 async function passageVue(id, p) {
   const j = await api(`/api/passage?tache=${encodeURIComponent(id)}&p=${encodeURIComponent(p)}`);
   let h = titre(j.nom, `${statutJ(j)} ${quandDate(j.debut)} · ${j.statut === "en_cours" ? `for ${duree(Math.round(Date.now() / 1000 - j.debut))}` : duree(j.duree)}${j.cout == null ? "" : ` · ${cout(j, true)}`}`,
@@ -563,7 +563,7 @@ async function reglages() {
   return h;
 }
 
-// ---- nouvelle tâche --------------------------------------------------------------------------------------------------------
+// ---- new task --------------------------------------------------------------------------------------------------------
 async function nouvelle(phraseInitiale = "") {
   const dlg = $("#dlg"), mo = await moteurs().catch(() => null);
   S.retourFocus = document.activeElement;
@@ -710,7 +710,7 @@ document.addEventListener("click", async e => {
     b.t = setTimeout(() => { annulerConfirmation(b); b.innerHTML = b.dataset.libelle || b.innerHTML; delete b.dataset.libelle; }, 4000);
     return;
   }
-  if (act === "lancer" && b.dataset.confirme === "1" && Date.now() - Number(b.dataset.depuis || 0) < 600) return;   // double appui
+  if (act === "lancer" && b.dataset.confirme === "1" && Date.now() - Number(b.dataset.depuis || 0) < 600) return;   // double tap
   if (act === "masquer") {
     const tous = async oui => { for (const passage of b.dataset.p.split(",")) await api("/api/alerte", {tache: id, passage, masquer: oui}); }, nom = b.closest(".alerte")?.querySelector("b")?.textContent || "Alert";
     b.disabled = true;

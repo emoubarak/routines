@@ -360,7 +360,7 @@ class Passages(unittest.TestCase):
             routines._retenir_message({"tache": "n", "passage": "20261124-100000", "genre": "brouillons", "chat": "c", "mid": 1, "at": time.time()})
             routines._retenir_message({"tache": "n", "passage": "20261124-100000", "genre": "brouillons", "chat": "c", "mid": 2, "at": time.time()})
             self.assertEqual(appels, [("deleteMessage", 1)])   # the newer one replaces the older
-            self.assertEqual(routines.balayer_telegram(), 0)   # un brouillon attend encore
+            self.assertEqual(routines.balayer_telegram(), 0)   # one draft is still waiting
             (d / "brouillons.json").write_text(_j.dumps([{"id": "1", "texte": "a", "statut": "valide"}]))
             self.assertEqual(routines.balayer_telegram(), 1)
             self.assertEqual(appels[-1], ("deleteMessage", 2))
@@ -593,7 +593,7 @@ class EnvEtAmont(unittest.TestCase):
         fiche("aval0", 'nom = "Downstream"\nquand = "daily"\nmoteur = "script"\ncommande = ["true"]\n'
                        'apres = ["amont0"]\napres_max = 40\ndelai_max = 10\n')
         self.assertEqual(routines.verifier(routines.fiche("aval0")), [])
-        self.assertIn("TimeoutStartSec=53min", routines.unites_de(routines.fiche("aval0"))[0])   # 10 + 40 d'attente + 3
+        self.assertIn("TimeoutStartSec=53min", routines.unites_de(routines.fiche("aval0"))[0])   # 10 + 40 of waiting + 3
         fiche("aval1", 'nom = "Downstream"\nquand = "daily"\nmoteur = "script"\ncommande = ["true"]\napres = ["nexiste-pas"]\n')
         self.assertEqual(routines.verifier(routines.fiche("aval1")), [])   # a renamed upstream task must not drop this timer
         self.assertIn("task not found", routines._amont_etat("nexiste-pas")[1])
@@ -629,7 +629,7 @@ class EnvEtAmont(unittest.TestCase):
         self.assertTrue(routines._amont_etat("amont-long")[0])
         fiche("aval3", 'nom = "Downstream"\nquand = "daily"\nmoteur = "script"\ncommande = ["true"]\napres = ["amont-long"]\n')
 
-        def dormir(_):   # pendant l'attente, l'amont finit
+        def dormir(_):   # the upstream task finishes while we wait
             (d / "passage.json").write_text(json.dumps({**base, "statut": "ok", "duree": 120}))
         vrai, routines.time.sleep = routines.time.sleep, dormir
         try:

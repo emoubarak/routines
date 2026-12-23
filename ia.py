@@ -9,8 +9,6 @@ reading the sentence of a new task).
 """
 from __future__ import annotations
 
-import contextlib
-import fcntl
 import json
 import os
 import re
@@ -44,7 +42,7 @@ AUTO = {
 
 def reglages() -> dict:
     d = {"lecture": "agy-hydrogen", "moteur_defaut": "agy-carbon",
-         "local_url": "http://127.0.0.1:8080", "local_defaut": "local-model"}
+         "local_url": "http://127.0.0.1:8080", "local_defaut": ""}
     try:
         d.update(json.loads(REGLAGES.read_text()))
     except (OSError, ValueError):
@@ -113,9 +111,9 @@ class LimiteClaude(RuntimeError):
                          "try again then, or choose the local model in Settings")
 
 
-def local_charge() -> bool:
-    """A chat model is already loaded in llama-swap."""
-    return any(m["charge"] for m in modeles_locaux())
+def local_charge() -> str:
+    """Engine key of the model already loaded in llama-swap ("local:<id>"), empty if none."""
+    return next((f"local:{m['id']}" for m in modeles_locaux() if m["charge"]), "")
 
 
 def resoudre(cle: str) -> str:
@@ -123,10 +121,7 @@ def resoudre(cle: str) -> str:
     Any other key is returned unchanged."""
     if cle not in AUTO:
         return cle
-    for m in modeles_locaux():
-        if m["charge"]:
-            return f"local:{m['id']}"
-    return "agy-carbon"
+    return local_charge() or "agy-carbon"
 
 
 def moteurs() -> list[dict]:
@@ -149,9 +144,6 @@ def libelle(cle: str) -> str:
         return CLAUDE[cle][0]
     if LOCAL_RX.match(cle or ""):
         mid = cle.split(":", 1)[1]
-        if mid == "local-model":   # an alias: show the name of the model that will really answer
-            charge = [m["nom"] for m in modeles_locaux() if m["charge"]]
-            return f"Local model ({charge[0]})" if charge else "Local model"
         return f"{mid} (local)"
     if cle in OPENROUTER_FAVORIS:
         return OPENROUTER_FAVORIS[cle]
@@ -194,7 +186,7 @@ def _lire_sortie_agy(out: str) -> dict | None:
     return res
 
 
-# ---- an agent that does the task ------ --------------------------------------------------------------------------------------
+# ---- an agent that does the task --------------------------------------------------------------------------------------
 
 def commande_agent(cle: str, consigne: str, dossier_passage: Path, env: dict, dossier_tache: Path):
     """(command, stdin, read(code, output) -> (text, cost in $, error))."""
@@ -288,8 +280,9 @@ def une_reponse(cle: str, systeme: str, texte: str, delai: float = 90) -> tuple[
         if p.returncode or res.get("status") != "SUCCESS":
             lim = limite(res, p.returncode)
             if lim:
-                if local_charge():
-                    texte_l, meta = une_reponse("local:local-model", systeme, texte, delai)
+                local = local_charge()
+                if local:
+                    texte_l, meta = une_reponse(local, systeme, texte, delai)
                     return texte_l, {**meta, "repli": f"Antigravity {lim['libelle']} reached (resets around {lim['heure']}): answered by the local model"}
                 raise LimiteClaude(lim)
             raise RuntimeError(f"Antigravity: {str(res.get('error') or res.get('response') or err)[-300:].strip()}")
@@ -315,8 +308,9 @@ def une_reponse(cle: str, systeme: str, texte: str, delai: float = 90) -> tuple[
             if lim:
                 # usage limit: the local model if already loaded (never loaded just for a sentence), otherwise an error
                 # that gives the reset time (the page shows it)
-                if local_charge():
-                    texte_l, meta = une_reponse("local:local-model", systeme, texte, delai)
+                local = local_charge()
+                if local:
+                    texte_l, meta = une_reponse(local, systeme, texte, delai)
                     return texte_l, {**meta, "repli": f"Claude {lim['libelle']} reached (resets around {lim['heure']}): answered by the local model"}
                 raise LimiteClaude(lim)
             raise RuntimeError(f"Claude Code: {(res.get('result') or err)[-300:].strip()}")
