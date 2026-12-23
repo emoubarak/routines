@@ -30,7 +30,7 @@ class Fenetre7Jours(unittest.TestCase):
         faux_passage("lente", maintenant - 5 * 86400, "echec")
         # etat() reads the systemd inventory: replaced (as in test_routines.Serveur)
         self._lu = serveur.inventaire
-        serveur.inventaire = lambda frais=False: {"minuteurs": [], "crontab": [], "agents": [], "hermes": [],
+        serveur.inventaire = lambda frais=False: {"minuteurs": [], "crontab": [], "agents": [],
                                                  "lu": time.time()}
 
     def tearDown(self):

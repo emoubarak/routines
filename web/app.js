@@ -14,7 +14,7 @@ const ECHECS = ["echec", "delai", "interrompu"];
 const STATUTS = {ok: ["ok", "Succeeded"], echec: ["bad", "Failed"], delai: ["bad", "Timed out"], interrompu: ["warn", "Interrupted"],
   en_cours: ["run", "Running"], limite: ["warn", "Waiting for Claude limit"]};
 const BST = {a_valider: ["warn", "To review"], valide: ["ok", "Approved"], rejete: ["idle", "Rejected"], publie: ["run", "Published"]};
-const titreB = t => String(t || "").replace(/ : réponse à /, ": reply to ").replace(/\(trop long : (\d+) car\.\)/, "(too long: $1 chars)");
+const titreB = t => String(t || "");
 const PAR = {minuteur: "by the schedule", page: "from the page", terminal: "from the terminal", reessai: "as a retry", rattrapage: "as a catch-up"};
 // ---- utilitaires --------------------------------------------------------------------------------------------------
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
@@ -366,7 +366,7 @@ function planning() {
   if (voir("agents")) {
     h += `<section><div class="head"><h2>Scheduled in browser-agents<span class="compte-n">${agents.length}</span></h2></div>`;
     h += agents.length ? `<div class="lignes">${agents.map(j => `<div class="ligne l-grille"><div class="nom">${esc(j.nom)}<small>${esc(j.profil ? `profile ${j.profil}` : "")}</small></div><div class="cel">${esc(j.quand || "")}</div><div class="cel">${esc(j.etat || "")}</div><div class="cel cache-m">${esc(j.moteur && j.moteur !== "-" ? j.moteur : "")}</div><div>${j.pause ? pill("idle", "Paused") : j.erreur ? pill("bad", "Unreachable") : pill("ok", "Active")}</div></div>`).join("")}</div>`
-      : '<div class="vide ligne-calme" title="Tasks scheduled from the dashboard or from browser-agents show up here.">Nothing scheduled.</div>';
+      : '<div class="vide ligne-calme" title="Tasks scheduled in browser-agents show up here.">Nothing scheduled.</div>';
     h += "</section>";
   }
   if (voir("autres")) {

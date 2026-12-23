@@ -61,7 +61,7 @@ class ProvenanceAgents(unittest.TestCase):
 
     def test_provenance_identique_entre_passage_essai_et_rattrapage(self):
         # the systemd unit differs between runs: the provenance goes through the requested key, always the same
-        # passe par la clé demandée, toujours la même
+        # goes through the requested key, always the same
         t = self._tache()
         for par in ("planifie", "reessai", "rattrapage"):
             self.appels.clear()

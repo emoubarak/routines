@@ -1,5 +1,5 @@
 /* apple-ui.css: design tokens and base components. Principles: the system font, letter spacing that depends on size,
-   Apple's system greys and colours in light and dark, borderless surfaces, filled controls, a press effect (:active),
+   Apple's system greys and colours in light and dark, borderless panels, filled controls, a press effect (:active),
    hover only for mice, one colour per role (blue = primary action and running, orange = a human must act, green = done,
    red = error or removal, grey = idle). Three levels: --bg (page) < --zone (grouped areas, fields) < --card. */
 
