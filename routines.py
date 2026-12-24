@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import copy
 import fcntl
+import functools
 import json
 import os
 import re
@@ -1680,6 +1681,7 @@ NOMS = config.json_fichier("ROUTINES_TIMER_NAMES")
 TRADUCTIONS = config.json_fichier("ROUTINES_TRANSLATIONS")
 
 
+@functools.lru_cache(maxsize=4096)
 def traduire(texte: str, famille: str) -> str:
     for rx, rep in TRADUCTIONS.get(famille, []):
         texte = re.sub(rx, rep, texte)
