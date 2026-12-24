@@ -2,8 +2,8 @@
 name = "Weekly research"
 description = "New releases worth reading about"
 when = "Mon *-*-* 09:00"
-# needs an engine of this name in your config (examples/engines.toml has it)
-engine = "sonnet"
+# "my-engine" is the name the config written by `routines install` shows; put the name of yours (docs/engines.md)
+engine = "my-engine"
 instructions = """
 Look for releases of systemd and Python published in the last seven days.
 List each with its date, a link to the official announcement and one line on what changes.

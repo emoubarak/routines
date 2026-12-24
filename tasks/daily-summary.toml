@@ -2,8 +2,8 @@
 name = "Daily work summary"
 description = "What changed since yesterday, in five lines"
 when = "Mon..Fri *-*-* 08:30"
-# needs an engine of this name in your config (examples/engines.toml has it)
-engine = "sonnet"
+# "my-engine" is the name the config written by `routines install` shows; put the name of yours (docs/engines.md)
+engine = "my-engine"
 # The task runs in this repository unless you name the folder to summarise:
 # directory = "~/repos"
 instructions = """
