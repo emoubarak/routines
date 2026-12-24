@@ -131,7 +131,7 @@ def overview(fresh: bool = False) -> dict:
                        "agents": inv["agents"], "hermes": inv.get("hermes", [])},
             "inventory_read": inv["read_at"], "links": _links(),
             "kinds": dict(core.TRANSLATIONS.get("kinds") or core.TRANSLATIONS.get("natures", [])), "telegram": core._telegram() is not None,
-            "subscription_engines": sorted({j.get("engine") for j in sending if engines.is_subscription(j.get("engine") or "")}),
+            "subscription_engines": sorted(k for k, e in engines.entries().items() if e.get("subscription")),
             "counters": {"to_review": sum(b["status"] == "a_valider" for b in drafts),
                           "running": sum(j["status"] == "en_cours" for j in runs_list),
                           "failures7": sum(j["status"] in core.FAILURES and j.get("started", 0) > week for j in runs_list),

@@ -14,11 +14,11 @@ from pathlib import Path
 NAME = "routines"
 ROOT = Path(__file__).resolve().parent.parent
 MARK = "# written by `" + NAME + " install`, sha256="
-TEMPLATE = """# routines configuration. Every key is optional; docs/engines.md has engine entries ready to copy.
-# tasks_dir = "~/routines-tasks"        # one TOML sheet per task (default: the tasks/ folder of the repository)
+TEMPLATE = """# routines configuration. Every key is optional; docs/engines.md describes the engine entries.
+# tasks = "~/routines-tasks"            # one TOML sheet per task (default: the tasks/ folder of the repository)
 # host = "127.0.0.1"
 # port = 8410
-# notify_command = ["notify-send", "routines"]
+# telegram_env = "~/.config/routines/telegram.env"
 # reading_engine = "my-engine"          # reads the sentence of a new task (needs an answer without tools)
 # default_engine = "my-engine"          # engine of a new task whose sentence names none
 #

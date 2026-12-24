@@ -2,52 +2,52 @@
 "use strict";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
-const S = {etat: null, moteurs: null, f: {src: "toutes", etat: "toutes", ia: "toutes", q: "", bst: "a_valider", bpr: "", bco: "", bpf: "", bna: "", bta: "", bq: "", btri: "recents", hst: "tous", hq: "", hn: 50}, edits: {}};
-const ICONES = {
+const S = {state: null, engines: null, f: {src: "all", state: "all", ai: "all", q: "", dStatus: "a_valider", dProject: "", dAccount: "", dPlatform: "", dKind: "", dTask: "", dSearch: "", dSort: "newest", hStatus: "all", hSearch: "", hCount: 50}, edits: {}};
+const ICONS = {
   today: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
   schedule: '<rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2v4M16 2v4"/>',
   "to-review": '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/>',
   history: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
 };
-const ECHECS = ["echec", "delai", "interrompu"];
-const STATUTS = {ok: ["ok", "Succeeded"], echec: ["bad", "Failed"], delai: ["bad", "Timed out"], interrompu: ["warn", "Interrupted"],
+const FAILURES = ["echec", "delai", "interrompu"];
+const STATUSES = {ok: ["ok", "Succeeded"], echec: ["bad", "Failed"], delai: ["bad", "Timed out"], interrompu: ["warn", "Interrupted"],
   en_cours: ["run", "Running"], limite: ["warn", "Waiting for Claude limit"]};
-const BST = {a_valider: ["warn", "To review"], valide: ["ok", "Approved"], rejete: ["idle", "Rejected"], publie: ["run", "Published"]};
-const titreB = t => String(t || "");
-const PAR = {reparation: "by the agent that fixed it", minuteur: "by the schedule", page: "from the page", terminal: "from the terminal", reessai: "as a retry", rattrapage: "as a catch-up"};
+const DRAFT_PILLS = {a_valider: ["warn", "To review"], valide: ["ok", "Approved"], rejete: ["idle", "Rejected"], publie: ["run", "Published"]};
+const draftTitle = t => String(t || "");
+const STARTED_BY = {reparation: "by the agent that fixed it", minuteur: "by the schedule", page: "from the page", terminal: "from the terminal", reessai: "as a retry", rattrapage: "as a catch-up"};
 // ---- helpers --------------------------------------------------------------------------------------------------
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
-const ic = (n, t = 18) => `<svg width="${t}" height="${t}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONES[n] || ""}</svg>`;
+const ic = (n, t = 18) => `<svg width="${t}" height="${t}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[n] || ""}</svg>`;
 const pill = (cls, txt) => `<span class="pill ${cls}">${esc(txt)}</span>`;
-const statut = s => pill(...(STATUTS[s] || ["idle", s || "unknown"]));
+const status = s => pill(...(STATUSES[s] || ["idle", s || "unknown"]));
 // Failure settled since (a later run succeeded): shown as "Fixed", not "Failed"
-const fixe = j => j.regle === "resolu" && j.regle_par;
-const ANCIENNES = {aujourdhui: "today", planning: "schedule", "a-valider": "to-review", historique: "history", tache: "task",
+const fixed = j => j.settled === "resolu" && j.settled_by;
+const OLD_VIEWS = {aujourdhui: "today", planning: "schedule", "a-valider": "to-review", historique: "history", tache: "task",
   passage: "run", reglages: "settings"};
-function rediriger() {
-  const [v, ...reste] = location.hash.slice(1).split("/");
-  if (Object.hasOwn(ANCIENNES, v)) { location.replace("#" + [ANCIENNES[v], ...reste].join("/")); return true; }
+function redirect() {
+  const [v, ...rest] = location.hash.slice(1).split("/");
+  if (Object.hasOwn(OLD_VIEWS, v)) { location.replace("#" + [OLD_VIEWS[v], ...rest].join("/")); return true; }
   return false;
 }
-rediriger();
-const texteFixe = j => `Fixed: ${j.regle_par.par === "reparation" ? "repaired by the agent, " : ""}run of ${quandDate(j.regle_par.debut)} succeeded`;
-const statutJ = j => fixe(j) ? `<span class="pill ok" title="${esc(texteFixe(j))}">Fixed</span>` : statut(j.statut);
-const plur = (n, mot, pluriel = mot + "s") => `${n} ${n === 1 ? mot : pluriel}`;
-const JOURS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], MOIS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-function quandDate(ts, court) {
+redirect();
+const fixedText = j => `Fixed: ${j.settled_by.by === "reparation" ? "repaired by the agent, " : ""}run of ${dateText(j.settled_by.started)} succeeded`;
+const runStatus = j => fixed(j) ? `<span class="pill ok" title="${esc(fixedText(j))}">Fixed</span>` : status(j.status);
+const plur = (n, word, plural = word + "s") => `${n} ${n === 1 ? word : plural}`;
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function dateText(ts, short) {
   if (!ts) return "unknown date";
   const d = new Date(ts * 1000), now = new Date();
   const h = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-  const j0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()), jd = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  const ecart = Math.round((jd - j0) / 86400000);
-  if (ecart === 0) return `today ${h}`;
-  if (ecart === 1) return `tomorrow ${h}`;
-  if (ecart === -1) return `yesterday ${h}`;
-  const date = `${JOURS[d.getDay()]} ${d.getDate()} ${MOIS[d.getMonth()]}`;
-  return court ? date : `${date} ${h}`;
+  const today0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()), day0 = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const gap = Math.round((day0 - today0) / 86400000);
+  if (gap === 0) return `today ${h}`;
+  if (gap === 1) return `tomorrow ${h}`;
+  if (gap === -1) return `yesterday ${h}`;
+  const date = `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  return short ? date : `${date} ${h}`;
 }
-function relatif(ts) {
+function relative(ts) {
   if (!ts) return "";
   const s = Math.round(ts - Date.now() / 1000), a = Math.abs(s);
   const t = a < 60 ? `${a} s` : a < 3600 ? `${Math.round(a / 60)} min` : a < 86400 ? `${Math.round(a / 3600)} h` : plur(Math.round(a / 86400), "day");
@@ -55,786 +55,786 @@ function relatif(ts) {
 }
 // systemd only re-arms a timer when the service it started ends: for that minute its "next" time is already past.
 // The next run of a Routines task is recomputed server side; other timers are read as they are, never shown as "… ago".
-const battement = ts => ts && ts <= S.etat.maintenant + 2;
-const relatifProchain = ts => battement(ts) ? "starting now" : relatif(ts);
-const prochainCell = ts => !ts ? '<span class="muted">none planned</span>' : battement(ts) ? '<span class="muted">starting now</span>' : `${quandDate(ts)}<small>${relatif(ts)}</small>`;
-const duree = s => s == null ? "not measured" : s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s` : `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min`;
-function cout(j, long) {
-  if (j.cout == null) return "not counted";
-  const v = `$${j.cout.toFixed(j.cout < 0.1 ? 3 : 2)}`;
-  if (!/^(haiku|sonnet|opus|agy-hydrogen|agy-carbon|agy-neon)$/.test(j.moteur || "")) return v;
-  return long ? `≈ ${v} (API equivalent, included in the Claude subscription)` : `<span title="API equivalent: included in the Claude subscription">≈ ${v}</span>`;
+const justStarting = ts => ts && ts <= S.state.now + 2;
+const relativeNext = ts => justStarting(ts) ? "starting now" : relative(ts);
+const nextCell = ts => !ts ? '<span class="muted">none planned</span>' : justStarting(ts) ? '<span class="muted">starting now</span>' : `${dateText(ts)}<small>${relative(ts)}</small>`;
+const duration = s => s == null ? "not measured" : s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s` : `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min`;
+function cost(j, long) {
+  if (j.cost == null) return "not counted";
+  const v = `$${j.cost.toFixed(j.cost < 0.1 ? 3 : 2)}`;
+  if (!(S.state?.subscription_engines || []).includes(j.engine)) return v;
+  return long ? `≈ ${v} (API equivalent, included in the subscription)` : `<span title="API equivalent: included in the subscription">≈ ${v}</span>`;
 }
-const tactile = () => matchMedia("(pointer:coarse)").matches;
+const isTouch = () => matchMedia("(pointer:coarse)").matches;
 // unavailable button: greyed but still tappable, to say why (a title does not show on touch)
-const indispo = raison => raison ? `aria-disabled="true" data-raison="${esc(raison)}" title="${esc(raison)}"` : "";
-function toast(txt, mauvais, annuler) {
+const unavailable = reason => reason ? `aria-disabled="true" data-reason="${esc(reason)}" title="${esc(reason)}"` : "";
+function toast(txt, isBad, undo) {
   const t = $("#toast");
-  t.textContent = txt; t.className = "on" + (mauvais ? " bad" : "");
-  if (annuler) {   // a wrong click can be undone (Approve and Reject sit side by side)
+  t.textContent = txt; t.className = "on" + (isBad ? " bad" : "");
+  if (undo) {   // a wrong click can be undone (Approve and Reject sit side by side)
     const b = document.createElement("button");
-    b.type = "button"; b.textContent = "Undo"; b.className = "annuler";
-    b.addEventListener("click", () => { t.className = ""; annuler(); });
+    b.type = "button"; b.textContent = "Undo"; b.className = "undo";
+    b.addEventListener("click", () => { t.className = ""; undo(); });
     t.append(" ", b);
   }
-  clearTimeout(toast.t); toast.t = setTimeout(() => t.className = "", Math.max(mauvais || annuler ? 6000 : 2600, Math.min(10000, txt.length * 45)));
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.className = "", Math.max(isBad || undo ? 6000 : 2600, Math.min(10000, txt.length * 45)));
 }
-async function api(chemin, corps) {
-  const opts = corps === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json", "X-Routines": "1"}, body: JSON.stringify(corps)};
+async function api(path, body) {
+  const opts = body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json", "X-Routines": "1"}, body: JSON.stringify(body)};
   let r;
-  try { r = await fetch(chemin, opts); } catch (e) { throw new Error("The Routines server is not responding"); }
+  try { r = await fetch(path, opts); } catch (e) { throw new Error("The Routines server is not responding"); }
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.erreur || `error ${r.status}`);
+  if (!r.ok) throw new Error(d.error || `error ${r.status}`);
   return d;
 }
-function md(texte) {
-  if (!window.marked) return `<pre class="texte">${esc(texte)}</pre>`;
+function md(text) {
+  if (!window.marked) return `<pre class="text">${esc(text)}</pre>`;
   const r = new marked.Renderer();
   r.html = t => esc(typeof t === "string" ? t : t.text);   // the HTML of a result (text from the web) is displayed, never executed
   // links: http(s) and anchors only (no javascript:); images: never loaded (tracking), a link instead
-  const lien = (href, title, text) => {
+  const link = (href, title, text) => {
     if (href && typeof href === "object") ({href, title, text} = href);
     const u = String(href || "").trim();
     if (!/^(https?:\/\/|#)/i.test(u)) return esc(typeof text === "string" ? text.replace(/<[^>]*>/g, "") : u);
-    const dehors = u.startsWith("#") ? "" : ' target="_blank" rel="noopener noreferrer"';
-    return `<a href="${esc(u)}"${dehors}${title ? ` title="${esc(title)}"` : ""}>${text}</a>`;
+    const outside = u.startsWith("#") ? "" : ' target="_blank" rel="noopener noreferrer"';
+    return `<a href="${esc(u)}"${outside}${title ? ` title="${esc(title)}"` : ""}>${text}</a>`;
   };
-  r.link = lien;
+  r.link = link;
   r.image = (href, title, text) => {
     if (href && typeof href === "object") ({href, title, text} = href);
     const u = String(href || "").trim();
     return /^https?:\/\//i.test(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">[image: ${esc(text || u)}]</a>` : esc(text || "");
   };
-  return marked.parse(texte || "", {renderer: r, breaks: true});
+  return marked.parse(text || "", {renderer: r, breaks: true});
 }
-function lienExterne(u) { return /^https?:\/\//.test(u || "") ? u : ""; }
+function externalLink(u) { return /^https?:\/\//.test(u || "") ? u : ""; }
 
 // ---- custom menu (no native <select>) ---------------------------------------------------------------------------------
-function menu(bouton, items, choisir, {filtre = false, valeur = null} = {}) {
-  if (menu.ouvert && menu.bouton === bouton) { fermerMenu(); return; }   // second press on the same button: close
-  fermerMenu();
+function menu(button, items, pick, {filter = false, value = null} = {}) {
+  if (menu.open && menu.button === button) { closeMenu(); return; }   // second press on the same button: close
+  closeMenu();
   const m = document.createElement("div");
   m.className = "menu"; m.setAttribute("role", "menu");
-  const rendre = q => {
+  const render = q => {
     let html = "", grp = null;
-    for (const it of items.filter(i => !q || (i.label + " " + (i.groupe || "")).toLowerCase().includes(q.toLowerCase()))) {
-      if (it.groupe !== grp) { grp = it.groupe; if (grp) html += `<div class="grp">${esc(grp)}</div>`; }
-      html += `<button type="button" role="menuitem" data-v="${esc(it.value)}" class="${it.value === valeur ? "sel" : ""}">${esc(it.label)}${it.rare ? '<span class="rare">rare</span>' : ""}${it.hint ? `<span class="h">${esc(it.hint)}</span>` : ""}</button>`;
+    for (const it of items.filter(i => !q || (i.label + " " + (i.group || "")).toLowerCase().includes(q.toLowerCase()))) {
+      if (it.group !== grp) { grp = it.group; if (grp) html += `<div class="grp">${esc(grp)}</div>`; }
+      html += `<button type="button" role="menuitem" data-v="${esc(it.value)}" class="${it.value === value ? "sel" : ""}">${esc(it.label)}${it.rare ? '<span class="rare">rare</span>' : ""}${it.hint ? `<span class="h">${esc(it.hint)}</span>` : ""}</button>`;
     }
     $(".items", m).innerHTML = html || '<div class="grp">No results</div>';
   };
-  m.innerHTML = (filtre ? '<input type="search" placeholder="Filter…" aria-label="Filter the list" enterkeyhint="search" autocomplete="off">' : "") + '<div class="items"></div>';
+  m.innerHTML = (filter ? '<input type="search" placeholder="Filter…" aria-label="Filter the list" enterkeyhint="search" autocomplete="off">' : "") + '<div class="items"></div>';
   // inside a modal dialog (top layer), a menu appended to body would stay hidden behind it
-  (bouton.closest("dialog[open]") || document.body).appendChild(m);
-  rendre("");
-  const placer = () => {   // under the button, or above if there is more room; redone when the screen changes (keyboard, scroll)
-    const r = bouton.getBoundingClientRect(), h = window.visualViewport?.height || innerHeight;
+  (button.closest("dialog[open]") || document.body).appendChild(m);
+  render("");
+  const place = () => {   // under the button, or above if there is more room; redone when the screen changes (keyboard, scroll)
+    const r = button.getBoundingClientRect(), h = window.visualViewport?.height || innerHeight;
     m.style.minWidth = Math.min(Math.max(240, r.width), innerWidth - 24) + "px";
-    const dessous = h - r.bottom - 12, dessus = r.top - 12;
+    const below = h - r.bottom - 12, above = r.top - 12;
     m.style.maxHeight = "";
-    const naturel = Math.min(m.scrollHeight, 420);
-    const enBas = dessous >= naturel || dessous >= dessus;
-    m.style.maxHeight = Math.max(120, Math.min(420, enBas ? dessous : dessus)) + "px";
-    m.style.top = (enBas ? r.bottom + 6 : Math.max(8, r.top - 6 - m.offsetHeight)) + "px";
+    const natural = Math.min(m.scrollHeight, 420);
+    const goDown = below >= natural || below >= above;
+    m.style.maxHeight = Math.max(120, Math.min(420, goDown ? below : above)) + "px";
+    m.style.top = (goDown ? r.bottom + 6 : Math.max(8, r.top - 6 - m.offsetHeight)) + "px";
     m.style.left = Math.max(12, Math.min(r.left, innerWidth - m.offsetWidth - 12)) + "px";
   };
-  placer();
-  menu.placer = placer;
-  menu.bouton = bouton; bouton.setAttribute("aria-expanded", "true");   // menu open: tells screen readers (and agents) that the list is there
-  const champ = $("input", m);
-  if (champ) champ.addEventListener("input", () => rendre(champ.value));
+  place();
+  menu.place = place;
+  menu.button = button; button.setAttribute("aria-expanded", "true");   // menu open: tells screen readers (and agents) that the list is there
+  const field = $("input", m);
+  if (field) field.addEventListener("input", () => render(field.value));
   // keyboard: focus in the list; touch: only the current choice is highlighted
   const sel = $("button.sel", m);
   if (sel) m.scrollTop = Math.max(0, sel.offsetTop - m.clientHeight / 2);
-  if (champ && !tactile()) champ.focus(); else (sel || (tactile() ? null : $("button[data-v]", m)))?.focus({preventScroll: true});
-  m.addEventListener("click", e => { const b = e.target.closest("button[data-v]"); if (b) { fermerMenu(); bouton.focus(); choisir(b.dataset.v); } });
+  if (field && !isTouch()) field.focus(); else (sel || (isTouch() ? null : $("button[data-v]", m)))?.focus({preventScroll: true});
+  m.addEventListener("click", e => { const b = e.target.closest("button[data-v]"); if (b) { closeMenu(); button.focus(); pick(b.dataset.v); } });
   m.addEventListener("keydown", e => {
     const bs = $$("button[data-v]", m), i = bs.indexOf(document.activeElement);
     if (e.key === "ArrowDown") { e.preventDefault(); bs[Math.min(bs.length - 1, i + 1)]?.focus(); }
-    else if (e.key === "ArrowUp") { e.preventDefault(); (i <= 0 && champ ? champ : bs[Math.max(0, i - 1)])?.focus(); }
-    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fermerMenu(); bouton.focus(); }
-    else if (e.key === "Enter" && document.activeElement === champ) { e.preventDefault(); bs[0]?.click(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); (i <= 0 && field ? field : bs[Math.max(0, i - 1)])?.focus(); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeMenu(); button.focus(); }
+    else if (e.key === "Enter" && document.activeElement === field) { e.preventDefault(); bs[0]?.click(); }
   });
-  setTimeout(() => document.addEventListener("pointerdown", menu.dehors = e => { if (!m.contains(e.target) && !bouton.contains(e.target)) fermerMenu(); }), 0);
-  menu.ouvert = m;
+  setTimeout(() => document.addEventListener("pointerdown", menu.outside = e => { if (!m.contains(e.target) && !button.contains(e.target)) closeMenu(); }), 0);
+  menu.open = m;
 }
-function fermerMenu() {
-  menu.ouvert?.remove(); menu.ouvert = null; menu.placer = null;
-  menu.bouton?.setAttribute("aria-expanded", "false"); menu.bouton = null;
-  if (menu.dehors) document.removeEventListener("pointerdown", menu.dehors);
+function closeMenu() {
+  menu.open?.remove(); menu.open = null; menu.place = null;
+  menu.button?.setAttribute("aria-expanded", "false"); menu.button = null;
+  if (menu.outside) document.removeEventListener("pointerdown", menu.outside);
 }
 
 // ---- data ----------------------------------------------------------------------------------------------------------
-async function charger(frais) {
+async function load(fresh) {
   try {
-    S.etat = await api("/api/etat" + (frais ? "?frais=1" : ""));
-    S.erreur = null;
-  } catch (e) { S.erreur = e.message; }
-  rendreNav();
-  $("#lu").textContent = S.erreur ? "Offline" : `Updated ${quandDate(S.etat.maintenant).replace("today ", "")}`;
-  $("#lu").classList.toggle("hors", !!S.erreur);
+    S.state = await api("/api/state" + (fresh ? "?fresh=1" : ""));
+    S.error = null;
+  } catch (e) { S.error = e.message; }
+  renderNav();
+  $("#updated").textContent = S.error ? "Offline" : `Updated ${dateText(S.state.now).replace("today ", "")}`;
+  $("#updated").classList.toggle("off", !!S.error);
 }
-async function moteurs() {
-  if (!S.moteurs || Date.now() - S.moteurs.t > 60000) S.moteurs = {...await api("/api/moteurs"), t: Date.now()};
-  return S.moteurs;
+async function engines() {
+  if (!S.engines || Date.now() - S.engines.t > 60000) S.engines = {...await api("/api/engines"), t: Date.now()};
+  return S.engines;
 }
-function itemsMoteurs(mo, avecSansIA) {
-  const fam = {auto: "Automatic", agy: "Antigravity (Google)", claude: "Claude", local: "Local model (llama-swap)", openrouter: "OpenRouter"};
-  const it = mo.moteurs.map(m => ({value: m.cle, label: m.libelle.replace(/ \((subscription|OpenRouter|local)\)$/, ""), groupe: fam[m.famille],
-    rare: m.famille === "openrouter", hint: m.famille === "local" ? (m.charge ? "loaded" : "not loaded") : ""}));
-  if (avecSansIA) it.unshift({value: "browser-agents", label: "browser-agents: browser logged in to an account", groupe: "No model chosen here"});
+function engineItems(mo, withNoAI) {
+  const family = {auto: "Automatic", agy: "Antigravity (Google)", claude: "Claude", local: "Local model (llama-swap)", openrouter: "OpenRouter"};
+  const it = mo.engines.map(m => ({value: m.key, label: m.label.replace(/ \((subscription|OpenRouter|local)\)$/, ""), group: family[m.family],
+    rare: m.family === "openrouter", hint: m.family === "local" ? (m.loaded ? "loaded" : "not loaded") : ""}));
+  if (withNoAI) it.unshift({value: "browser-agents", label: "browser-agents: browser logged in to an account", group: "No model chosen here"});
   return it;
 }
-const libMoteur = (mo, cle) => cle === "browser-agents" ? "browser-agents (logged-in browser)" : cle === "script" ? "Script (no AI)" : (mo?.moteurs.find(m => m.cle === cle)?.libelle || cle);
+const engineLabel = (mo, key) => key === "browser-agents" ? "browser-agents (logged-in browser)" : key === "script" ? "Script (no AI)" : (mo?.engines.find(m => m.key === key)?.label || key);
 
 // ---- navigation ------------------------------------------------------------------------------------------------------
-function rendreNav() {
-  const c = S.etat?.compteurs || {};
-  const lien = (h, l, n, cls) => `<a href="#${h}" data-v="${h}">${ic(h)}<span>${l}</span>${n ? `<span class="n ${cls || ""}">${n}</span>` : ""}</a>`;
-  $("#nav").innerHTML = lien("today", "Today", c.en_cours ? `${c.en_cours}<span class="txt"> running</span>` : "", "bleu") +
-    lien("schedule", "Schedule", "") +
-    lien("to-review", "To review", c.a_valider || "", "orange") +
-    lien("history", "History", S.etat ? echecsOuverts().length || "" : "", "rouge") +
-    '<div class="sep"></div>' + lien("settings", "Settings", "");
+function renderNav() {
+  const c = S.state?.counters || {};
+  const link = (h, l, n, cls) => `<a href="#${h}" data-v="${h}">${ic(h)}<span>${l}</span>${n ? `<span class="n ${cls || ""}">${n}</span>` : ""}</a>`;
+  $("#nav").innerHTML = link("today", "Today", c.running ? `${c.running}<span class="txt"> running</span>` : "", "blue") +
+    link("schedule", "Schedule", "") +
+    link("to-review", "To review", c.to_review || "", "orange") +
+    link("history", "History", S.state ? openFailures().length || "" : "", "red") +
+    '<div class="sep"></div>' + link("settings", "Settings", "");
   const v = (location.hash.slice(1) || "today").split("/")[0];
-  const actif = {task: "schedule", run: "history"}[v] || v;
-  $$("#nav a").forEach(a => { a.classList.toggle("on", a.dataset.v === actif); a.toggleAttribute("aria-current", a.dataset.v === actif); });
-  document.title = (c.a_valider ? `(${c.a_valider}) ` : "") + "Routines";
+  const active = {task: "schedule", run: "history"}[v] || v;
+  $$("#nav a").forEach(a => { a.classList.toggle("on", a.dataset.v === active); a.toggleAttribute("aria-current", a.dataset.v === active); });
+  document.title = (c.to_review ? `(${c.to_review}) ` : "") + "Routines";
 }
-function enEdition() {
+function isEditing() {
   const a = document.activeElement;
-  return (a && /^(TEXTAREA|INPUT)$/.test(a.tagName) && $("#vue").contains(a)) || $("#dlg").open || menu.ouvert || $("#vue [data-confirme]") || $$("#vue video").some(v => !v.paused);
+  return (a && /^(TEXTAREA|INPUT)$/.test(a.tagName) && $("#view").contains(a)) || $("#dlg").open || menu.open || $("#view [data-confirm]") || $$("#view video").some(v => !v.paused);
 }
-async function router(rafraichir) {
-  if (rafraichir && enEdition()) return;
-  const tour = router.tour = (router.tour || 0) + 1;   // a slow answer for a view already left does not replace the current view
+async function router(refresh) {
+  if (refresh && isEditing()) return;
+  const turn = router.turn = (router.turn || 0) + 1;   // a slow answer for a view already left does not replace the current view
   const [v, a, b] = (location.hash.slice(1) || "today").split("/").map(decodeURIComponent);
-  rendreNav();
-  const vue = $("#vue");
-  if (!S.etat && S.erreur) { vue.innerHTML = erreurPage(S.erreur); return; }
-  if (!S.etat) return;
+  renderNav();
+  const view = $("#view");
+  if (!S.state && S.error) { view.innerHTML = errorPage(S.error); return; }
+  if (!S.state) return;
   const y = scrollY;
   try {
-    const vues = {today: aujourdhui, schedule: planning, "to-review": aValider, history: historique, task: () => tache(a), run: () => passageVue(a, b), settings: reglages};
-    const html = await (Object.hasOwn(vues, v) ? vues[v] : aujourdhui)();
-    if ((rafraichir && enEdition()) || tour !== router.tour) return;
-    const plis = rafraichir ? new Map($$("details", vue).map(d => [clePli(d), d.open])) : new Map();
-    const focus = rafraichir && vue.contains(document.activeElement) ? cleFocus(document.activeElement) : "";
+    const views = {today: todayView, schedule: scheduleView, "to-review": toReview, history: historyView, task: () => taskView(a), run: () => runView(a, b), settings: settings};
+    const html = await (Object.hasOwn(views, v) ? views[v] : todayView)();
+    if ((refresh && isEditing()) || turn !== router.turn) return;
+    const folds = refresh ? new Map($$("details", view).map(d => [foldKey(d), d.open])) : new Map();
+    const focus = refresh && view.contains(document.activeElement) ? focusKey(document.activeElement) : "";
     // already loaded media stay in place (no reload nor lost scroll every 10 s)
-    const medias = rafraichir ? new Map($$("[data-medias]", vue).map(m => [m.dataset.medias, [m, $(".bande", m)?.scrollLeft || 0]])) : new Map();
-    vue.innerHTML = `<div class="page">${html}</div>`;
-    for (const m of $$("[data-medias]", vue)) { const o = medias.get(m.dataset.medias); if (o) { m.replaceWith(o[0]); const b = $(".bande", o[0]); if (b) b.scrollLeft = o[1]; } }
-    for (const d of $$("details", vue)) { const o = plis.get(clePli(d)); if (o !== undefined) d.open = o; }
-    if (focus) { try { $(focus, vue)?.focus({preventScroll: true}); } catch {} }
-    brancher(vue);
-    if (rafraichir) scrollTo(0, y);
-  } catch (e) { if (tour === router.tour) vue.innerHTML = erreurPage(e.message); }
+    const media = refresh ? new Map($$("[data-media]", view).map(m => [m.dataset.media, [m, $(".strip", m)?.scrollLeft || 0]])) : new Map();
+    view.innerHTML = `<div class="page">${html}</div>`;
+    for (const m of $$("[data-media]", view)) { const o = media.get(m.dataset.media); if (o) { m.replaceWith(o[0]); const b = $(".strip", o[0]); if (b) b.scrollLeft = o[1]; } }
+    for (const d of $$("details", view)) { const o = folds.get(foldKey(d)); if (o !== undefined) d.open = o; }
+    if (focus) { try { $(focus, view)?.focus({preventScroll: true}); } catch {} }
+    wire(view);
+    if (refresh) scrollTo(0, y);
+  } catch (e) { if (turn === router.turn) view.innerHTML = errorPage(e.message); }
 }
 // refresh every 10 s: find the same open section and the same button (keyboard) in the new page
-const clePli = d => (d.closest("[data-cle]")?.dataset.cle || "") + "|" + ($("summary", d)?.textContent || "").replace(/\s*\(\d+\)/, "");
-function cleFocus(el) {
-  const attrs = ["data-act", "data-id", "data-p", "data-b", "data-f", "data-v", "data-unite", "data-href", "href", "id"].filter(a => el.hasAttribute(a));
+const foldKey = d => (d.closest("[data-key]")?.dataset.key || "") + "|" + ($("summary", d)?.textContent || "").replace(/\s*\(\d+\)/, "");
+function focusKey(el) {
+  const attrs = ["data-act", "data-id", "data-p", "data-b", "data-f", "data-v", "data-unit", "data-href", "href", "id"].filter(a => el.hasAttribute(a));
   if (!attrs.length) return "";
-  const carte = el.closest("[data-cle]");
-  return (carte ? `[data-cle="${CSS.escape(carte.dataset.cle)}"] ` : "") + el.tagName.toLowerCase() + attrs.map(a => `[${a}="${CSS.escape(el.getAttribute(a))}"]`).join("");
+  const card = el.closest("[data-key]");
+  return (card ? `[data-key="${CSS.escape(card.dataset.key)}"] ` : "") + el.tagName.toLowerCase() + attrs.map(a => `[${a}="${CSS.escape(el.getAttribute(a))}"]`).join("");
 }
-const erreurPage = m => `<div class="page"><div class="vide"><b>Can't load Routines</b><span>${esc(m)}</span><button class="btn pri" data-act="recharger">Retry</button></div></div>`;
-const titre = (t, sub, actions = "", fil = "", tip = "") => `${fil ? `<div class="fil">${fil}</div>` : ""}<div class="titre"><div><h1${tip ? ` title="${esc(tip)}"` : ""}>${esc(t)}</h1>${sub ? `<div class="sub">${sub}</div>` : ""}</div><div class="actions">${actions}</div></div>`;
+const errorPage = m => `<div class="page"><div class="empty"><b>Can't load Routines</b><span>${esc(m)}</span><button class="btn pri" data-act="reload">Retry</button></div></div>`;
+const title = (t, sub, actions = "", crumbs = "", tip = "") => `${crumbs ? `<div class="crumbs">${crumbs}</div>` : ""}<div class="title"><div><h1${tip ? ` title="${esc(tip)}"` : ""}>${esc(t)}</h1>${sub ? `<div class="sub">${sub}</div>` : ""}</div><div class="actions">${actions}</div></div>`;
 
 // failures of the last 7 days waiting for an action (or with the given `regle`), one entry per task, newest first
-function echecsOuverts(regle) {
-  const par = new Map();
-  for (const j of S.etat.passages) {
-    if (!ECHECS.includes(j.statut) || j.debut <= S.etat.maintenant - 7 * 86400 || (regle ? j.regle !== regle : j.regle)) continue;
-    if (!par.has(j.tache)) par.set(j.tache, []);
-    par.get(j.tache).push(j);
+function openFailures(settled) {
+  const by = new Map();
+  for (const j of S.state.runs) {
+    if (!FAILURES.includes(j.status) || j.started <= S.state.now - 7 * 86400 || (settled ? j.settled !== settled : j.settled)) continue;
+    if (!by.has(j.task)) by.set(j.task, []);
+    by.get(j.task).push(j);
   }
-  return [...par.values()];
+  return [...by.values()];
 }
 const FREQUENT = /^(every \d+ min|every minute)/;
-const ligneProch = p => `<a class="ligne l-proch" href="${esc(p.lien)}"><div class="nom">${esc(p.nom)}</div><div class="cel">${prochainCell(p.quand)}</div><div class="cel"><span class="puce ${p.src === "Routines" ? "src" : ""}">${p.src}</span></div><div class="cel cache-m"></div><div></div></a>`;
+const nextRow = p => `<a class="row l-next" href="${esc(p.link)}"><div class="name">${esc(p.name)}</div><div class="cell">${nextCell(p.when)}</div><div class="cell"><span class="chip ${p.src === "Routines" ? "src" : ""}">${p.src}</span></div><div class="cell hide-m"></div><div></div></a>`;
 
 // ---- Today -------------------------------------------------------------------------------------------------------
-function prochainsTous(heures) {
-  const lim = S.etat.maintenant + heures * 3600, out = [];
-  for (const t of S.etat.taches) if (t.prochain && t.prochain < lim) out.push({nom: t.nom, quand: t.prochain, src: "Routines", lien: `#task/${t.id}`, frequent: FREQUENT.test(t.quand_texte || "")});
-  for (const m of S.etat.autres.minuteurs) {
-    if (!m.prochain || m.prochain > lim || m.systeme || FREQUENT.test(m.quand)) continue;   // reruns every few minutes would drown the list
-    out.push({nom: m.nom, quand: m.prochain, src: "PC timer", lien: "#schedule"});
+function allUpcoming(hours) {
+  const lim = S.state.now + hours * 3600, out = [];
+  for (const t of S.state.tasks) if (t.next && t.next < lim) out.push({name: t.name, when: t.next, src: "Routines", link: `#task/${t.id}`, frequent: FREQUENT.test(t.when_text || "")});
+  for (const m of S.state.others.timers) {
+    if (!m.next || m.next > lim || m.system || FREQUENT.test(m.when)) continue;   // reruns every few minutes would drown the list
+    out.push({name: m.name, when: m.next, src: "PC timer", link: "#schedule"});
   }
-  return out.sort((a, b) => a.quand - b.quand);
+  return out.sort((a, b) => a.when - b.when);
 }
-function heureReprise(ts) {
-  const d = new Date(ts * 1000), auj = new Date().toDateString() === d.toDateString();
-  return d.toLocaleString("en-GB", auj ? {hour: "2-digit", minute: "2-digit"} : {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"});
+function resumeTime(ts) {
+  const d = new Date(ts * 1000), isToday = new Date().toDateString() === d.toDateString();
+  return d.toLocaleString("en-GB", isToday ? {hour: "2-digit", minute: "2-digit"} : {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"});
 }
-function aujourdhui() {
-  const e = S.etat, c = e.compteurs, now = e.maintenant;
-  const enCours = e.passages.filter(j => j.statut === "en_cours");
-  const rates = e.passages.filter(j => ECHECS.includes(j.statut) && j.debut > now - 7 * 86400).length;
-  const ouverts = echecsOuverts();   // neither hidden, nor followed by a success, nor paused since
-  const proch = prochainsTous(24), prochain = prochainsTous(24 * 366).find(p => p.src === "Routines");
-  let h = titre("Today", "", `<button class="btn" data-act="actualiser">Refresh</button>`, "", "Scheduled AI tasks: what is running, what waits for your approval, what is coming.");
+function todayView() {
+  const e = S.state, c = e.counters, now = e.now;
+  const runningRuns = e.runs.filter(j => j.status === "en_cours");
+  const failedCount = e.runs.filter(j => FAILURES.includes(j.status) && j.started > now - 7 * 86400).length;
+  const openOnes = openFailures();   // neither hidden, nor followed by a success, nor paused since
+  const upcoming = allUpcoming(24), next = allUpcoming(24 * 366).find(p => p.src === "Routines");
+  let h = title("Today", "", `<button class="btn" data-act="refresh">Refresh</button>`, "", "Scheduled AI tasks: what is running, what waits for your approval, what is coming.");
   // a card only for what has a value; the rest in one discreet line
-  const cartes = [], calme = [];
-  const chiffre = (n, cls, href, lib, extra = "", tip = "") => n
-    ? cartes.push(`<a class="kpi ${cls}" href="${href}" ${extra} title="${esc(tip)}"><div class="v">${n}</div><div class="l">${lib}</div></a>`)
-    : calme.push(`<a href="${href}" ${extra} title="${esc(tip)}">0 ${lib.toLowerCase()}</a>`);
-  chiffre(enCours.length, "run", "#history", "Running");
-  chiffre(c.a_valider, "warn", "#to-review", "Drafts to review");
-  if (ouverts.length || !rates) chiffre(ouverts.length, "bad", "#history", ouverts.length === 1 ? "Failing task" : "Failing tasks", 'data-filtre-echecs="1"', `${plur(rates, "failed run")} in 7 days, settled ones included`);
-  if (!ouverts.length && rates) calme.push(`<a href="#history" data-filtre-echecs="1">${plur(rates, "failed run")} in 7 days, none waiting</a>`);
-  calme.push(prochain ? `<a href="${esc(prochain.lien)}">Next routine ${relatifProchain(prochain.quand)}: ${esc(prochain.nom)}</a>` : `<a href="#schedule">No routine scheduled</a>`);
-  if (cartes.length) h += `<div class="kpis">${cartes.join("")}</div>`;
-  h += `<div class="calme">${calme.join("")}</div>`;
-  if (enCours.length) h += `<section><div class="head"><h2>Running</h2></div><div class="lignes">${enCours.map(lignePassage).join("")}</div></section>`;
-  const aFaire = [];
-  if (c.a_valider) aFaire.push(`<div class="alerte attention"><div class="ic">!</div><div><b>${plur(c.a_valider, "draft")} to review</b><div class="det">Nothing is published without your approval.</div></div><div class="cs"><a class="btn pri" href="#to-review">Review</a></div></div>`);
-  for (const js of ouverts) {
-    const j = js[0], quoi = js.length > 1 ? `failed ${js.length} times` : (STATUTS[j.statut] || [, j.statut])[1].toLowerCase();
-    aFaire.push(`<div class="alerte grave"><div class="ic">×</div><div><b>${esc(j.nom)}: ${esc(quoi)}</b><div class="det resume">${js.length > 1 ? "last " : ""}${quandDate(j.debut)} · ${esc(j.explication || j.resume || "see the log")}</div></div><div class="cs"><a class="btn" href="#run/${esc(j.tache)}/${esc(j.passage)}">View</a><button class="btn" data-act="lancer" data-id="${esc(j.tache)}">Run again</button><button class="btn ghost" data-act="masquer" data-id="${esc(j.tache)}" data-p="${esc(js.map(x => x.passage).join(","))}" aria-label="Hide the alert \u201c${esc(j.nom)}\u201d" title="Remove from this list (the runs stay in History)">Hide</button></div></div>`);
+  const cards = [], quietLine = [];
+  const stat = (n, cls, href, label, extra = "", tip = "") => n
+    ? cards.push(`<a class="kpi ${cls}" href="${href}" ${extra} title="${esc(tip)}"><div class="v">${n}</div><div class="l">${label}</div></a>`)
+    : quietLine.push(`<a href="${href}" ${extra} title="${esc(tip)}">0 ${label.toLowerCase()}</a>`);
+  stat(runningRuns.length, "run", "#history", "Running");
+  stat(c.to_review, "warn", "#to-review", "Drafts to review");
+  if (openOnes.length || !failedCount) stat(openOnes.length, "bad", "#history", openOnes.length === 1 ? "Failing task" : "Failing tasks", 'data-failures="1"', `${plur(failedCount, "failed run")} in 7 days, settled ones included`);
+  if (!openOnes.length && failedCount) quietLine.push(`<a href="#history" data-failures="1">${plur(failedCount, "failed run")} in 7 days, none waiting</a>`);
+  quietLine.push(next ? `<a href="${esc(next.link)}">Next routine ${relativeNext(next.when)}: ${esc(next.name)}</a>` : `<a href="#schedule">No routine scheduled</a>`);
+  if (cards.length) h += `<div class="kpis">${cards.join("")}</div>`;
+  h += `<div class="quiet">${quietLine.join("")}</div>`;
+  if (runningRuns.length) h += `<section><div class="head"><h2>Running</h2></div><div class="rows">${runningRuns.map(runRow).join("")}</div></section>`;
+  const todo = [];
+  if (c.to_review) todo.push(`<div class="alert attention"><div class="ic">!</div><div><b>${plur(c.to_review, "draft")} to review</b><div class="det">Nothing is published without your approval.</div></div><div class="cs"><a class="btn pri" href="#to-review">Review</a></div></div>`);
+  for (const js of openOnes) {
+    const j = js[0], what = js.length > 1 ? `failed ${js.length} times` : (STATUSES[j.status] || [, j.status])[1].toLowerCase();
+    todo.push(`<div class="alert severe"><div class="ic">×</div><div><b>${esc(j.name)}: ${esc(what)}</b><div class="det summary">${js.length > 1 ? "last " : ""}${dateText(j.started)} · ${esc(j.explanation || j.summary || "see the log")}</div></div><div class="cs"><a class="btn" href="#run/${esc(j.task)}/${esc(j.run)}">View</a><button class="btn" data-act="run" data-id="${esc(j.task)}">Run again</button><button class="btn ghost" data-act="hide" data-id="${esc(j.task)}" data-p="${esc(js.map(x => x.run).join(","))}" aria-label="Hide the alert \u201c${esc(j.name)}\u201d" title="Remove from this list (the runs stay in History)">Hide</button></div></div>`);
   }
-  for (const t of e.taches.filter(t => t.problemes.length)) aFaire.push(`<div class="alerte grave"><div class="ic">×</div><div><b>Task file \u201c${esc(t.nom)}\u201d rejected</b><div class="det">${esc(t.problemes.join(" ; "))}</div></div><div class="cs"><a class="btn" href="#task/${esc(t.id)}">View</a></div></div>`);
-  for (const t of e.taches.filter(t => t.pause && t.pause_par === "script")) aFaire.push(`<div class="alerte attention"><div class="ic">!</div><div><b>${esc(t.nom)}: paused itself</b><div class="det resume">${esc(t.pause_raison || "Waiting for your decision")}</div></div><div class="cs"><a class="btn" href="#task/${esc(t.id)}">View</a><button class="btn" data-act="reprendre" data-id="${esc(t.id)}">Resume</button></div></div>`);
-  if (!e.telegram) aFaire.push(`<div class="alerte info"><div class="ic">i</div><div><b>Telegram notifications not connected</b><div class="det">TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID are missing from ~/.config/routines/telegram.env: failures will not be sent to you.</div></div></div>`);
-  h += `<section><div class="head"><h2>Needs you</h2></div>${aFaire.length ? `<div class="alertes">${aFaire.join("")}</div>` : '<div class="vide ligne-calme">Nothing needs you ✓</div>'}`;
+  for (const t of e.tasks.filter(t => t.problems.length)) todo.push(`<div class="alert severe"><div class="ic">×</div><div><b>Task file \u201c${esc(t.name)}\u201d rejected</b><div class="det">${esc(t.problems.join(" ; "))}</div></div><div class="cs"><a class="btn" href="#task/${esc(t.id)}">View</a></div></div>`);
+  for (const t of e.tasks.filter(t => t.paused && t.paused_by === "script")) todo.push(`<div class="alert attention"><div class="ic">!</div><div><b>${esc(t.name)}: paused itself</b><div class="det summary">${esc(t.pause_reason || "Waiting for your decision")}</div></div><div class="cs"><a class="btn" href="#task/${esc(t.id)}">View</a><button class="btn" data-act="resume" data-id="${esc(t.id)}">Resume</button></div></div>`);
+  if (!e.telegram) todo.push(`<div class="alert info"><div class="ic">i</div><div><b>Telegram notifications not connected</b><div class="det">TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID are missing from ~/.config/routines/telegram.env: failures will not be sent to you.</div></div></div>`);
+  h += `<section><div class="head"><h2>Needs you</h2></div>${todo.length ? `<div class="alerts">${todo.join("")}</div>` : '<div class="empty row-quiet">Nothing needs you ✓</div>'}`;
   // usage limit: not a failure, the task restarts by itself after the reset
-  for (const t of e.taches) {
-    const j = t.dernier;
-    if (j?.statut !== "limite") continue;
-    h += `<a class="discret" href="#run/${esc(t.id)}/${esc(j.passage)}">${esc(t.nom)}: waiting for the Claude usage limit. ${j.reprise_programmee === false ? "Not rescheduled (task paused or inactive): use Run" : j.reprise ? `Starts again by itself around ${esc(heureReprise(j.reprise))}` : "Starts again by itself after the reset"}${j.limite ? ` (${esc(j.limite)})` : ""}</a>`;
+  for (const t of e.tasks) {
+    const j = t.last;
+    if (j?.status !== "limite") continue;
+    h += `<a class="discreet" href="#run/${esc(t.id)}/${esc(j.run)}">${esc(t.name)}: waiting for the Claude usage limit. ${j.resume_scheduled === false ? "Not rescheduled (task paused or inactive): use Run" : j.resume_at ? `Starts again by itself around ${esc(resumeTime(j.resume_at))}` : "Starts again by itself after the reset"}${j.limit_label ? ` (${esc(j.limit_label)})` : ""}</a>`;
   }
-  for (const js of echecsOuverts("pause")) h += `<a class="discret" href="#run/${esc(js[0].tache)}/${esc(js[0].passage)}">${esc(js[0].nom)}: paused after ${plur(js.length, "failed run")}, last ${quandDate(js[0].debut)}</a>`;
+  for (const js of openFailures("pause")) h += `<a class="discreet" href="#run/${esc(js[0].task)}/${esc(js[0].run)}">${esc(js[0].name)}: paused after ${plur(js.length, "failed run")}, last ${dateText(js[0].started)}</a>`;
   h += "</section>";
   // the next few rows; the rest, including what repeats every few minutes, folded
-  const tete = proch.filter(p => !p.frequent).slice(0, 4), reste = proch.filter(p => !tete.includes(p));
-  h += `<section><div class="head"><h2>Next 24 hours</h2><a href="#schedule">Full schedule</a></div>${proch.length ? `${tete.length ? `<div class="lignes">${tete.map(ligneProch).join("")}</div>` : ""}${reste.length ? `<details class="pli suite"><summary>More (${reste.length})</summary><div class="lignes">${reste.map(ligneProch).join("")}</div></details>` : ""}` : '<div class="vide ligne-calme">No runs planned in the next 24 hours.</div>'}</section>`;
+  const heading = upcoming.filter(p => !p.frequent).slice(0, 4), rest = upcoming.filter(p => !heading.includes(p));
+  h += `<section><div class="head"><h2>Next 24 hours</h2><a href="#schedule">Full schedule</a></div>${upcoming.length ? `${heading.length ? `<div class="rows">${heading.map(nextRow).join("")}</div>` : ""}${rest.length ? `<details class="fold more"><summary>More (${rest.length})</summary><div class="rows">${rest.map(nextRow).join("")}</div></details>` : ""}` : '<div class="empty row-quiet">No runs planned in the next 24 hours.</div>'}</section>`;
   // last run of each task: a block without failures fits in one line
-  const vus = new Set(), derniers = e.passages.filter(j => j.statut !== "en_cours" && !vus.has(j.tache) && vus.add(j.tache)).slice(0, 8);
-  const mal = derniers.filter(j => ECHECS.includes(j.statut) && !j.regle).length;
-  h += `<section>${derniers.length ? `<details class="pli suite"><summary>Latest runs: ${mal ? `${mal} of ${derniers.length} tasks failed` : `no open failure (${plur(derniers.length, "task")})`}</summary><div class="lignes">${derniers.map(lignePassage).join("")}</div><p><a href="#history">Full history</a></p></details>` : '<div class="vide ligne-calme">No runs yet.</div>'}</section>`;
+  const seen = new Set(), latest = e.runs.filter(j => j.status !== "en_cours" && !seen.has(j.task) && seen.add(j.task)).slice(0, 8);
+  const failed = latest.filter(j => FAILURES.includes(j.status) && !j.settled).length;
+  h += `<section>${latest.length ? `<details class="fold more"><summary>Latest runs: ${failed ? `${failed} of ${latest.length} tasks failed` : `no open failure (${plur(latest.length, "task")})`}</summary><div class="rows">${latest.map(runRow).join("")}</div><p><a href="#history">Full history</a></p></details>` : '<div class="empty row-quiet">No runs yet.</div>'}</section>`;
   return h;
 }
-function lignePassage(j) {
-  const enc = j.statut === "en_cours";
-  return `<a class="ligne l-pass" title="Started ${esc(PAR[j.par] || j.par || "")} · cost ${j.cout == null ? "not counted" : "$" + j.cout.toFixed(3)}" href="#run/${esc(j.tache)}/${esc(j.passage)}"><div class="nom">${esc(j.nom)}<small>${fixe(j) ? esc(texteFixe(j)) + " · " : ""}${esc(j.explication || j.resume || (enc ? "running…" : ""))}</small></div>
-    <div class="cel">${quandDate(j.debut)}<small>${enc ? `for ${duree(Math.round(S.etat.maintenant - j.debut))}` : relatif(j.debut)}</small></div>
-    <div class="cel cache-m">${enc ? "" : duree(j.duree)}<small>${j.brouillons ? plur(j.brouillons, "draft") : ""}</small></div>
-    <div class="cel cache-m">${j.cout == null ? "" : cout(j)}<small>${j.par === "minuteur" ? "" : `started ${PAR[j.par] || esc(j.par || "")}`}</small></div>
-    <div>${statutJ(j)}</div></a>`;
+function runRow(j) {
+  const isRunning = j.status === "en_cours";
+  return `<a class="row l-run" title="Started ${esc(STARTED_BY[j.by] || j.by || "")} · cost ${j.cost == null ? "not counted" : "$" + j.cost.toFixed(3)}" href="#run/${esc(j.task)}/${esc(j.run)}"><div class="name">${esc(j.name)}<small>${fixed(j) ? esc(fixedText(j)) + " · " : ""}${esc(j.explanation || j.summary || (isRunning ? "running…" : ""))}</small></div>
+    <div class="cell">${dateText(j.started)}<small>${isRunning ? `for ${duration(Math.round(S.state.now - j.started))}` : relative(j.started)}</small></div>
+    <div class="cell hide-m">${isRunning ? "" : duration(j.duration)}<small>${j.drafts ? plur(j.drafts, "draft") : ""}</small></div>
+    <div class="cell hide-m">${j.cost == null ? "" : cost(j)}<small>${j.by === "minuteur" ? "" : `started ${STARTED_BY[j.by] || esc(j.by || "")}`}</small></div>
+    <div>${runStatus(j)}</div></a>`;
 }
 
 // ---- Schedule ----------------------------------------------------------------------------------------------------------
-function planning() {
-  const e = S.etat, f = S.f, q = f.q.trim().toLowerCase();
-  const garde = (nom, extra = "") => !q || (nom + " " + extra).toLowerCase().includes(q);
-  const voir = s => f.src === "toutes" || f.src === s;
-  const iaAgent = m => !m || m === "-" ? "none" : /local/i.test(m) ? "local" : /openrouter/i.test(m) ? "openrouter" : /agy|gemini/i.test(m) ? "agy" : "other";
-  const gardeIA = fam => f.ia === "toutes" || (fam || "none") === f.ia;
-  const taches = e.taches.filter(t => garde(t.nom, t.description + " " + t.projet + " " + (t.moteur_texte || "")) &&
-    (f.etat === "toutes" || (f.etat === "actives" ? t.actif && !t.pause : (t.pause || !t.actif))) &&
-    gardeIA(t.ia_famille));
-  const mins = e.autres.minuteurs.filter(m => garde(m.nom, m.commande) && (f.etat !== "pause" || !m.active) && gardeIA("none"));
-  const agents = e.autres.agents.filter(j => garde(j.nom) && (f.etat !== "pause" || j.pause) && gardeIA(iaAgent(j.moteur)));
-  const autres = [...(e.autres.hermes || []).map(c => ({...c, src: "Hermes"})), ...e.autres.crontab.map(c => ({...c, src: "crontab", ia_famille: "none"}))]
-    .filter(c => garde(c.nom, (c.commande || "") + " " + (c.moteur_texte || "")) &&
-      (f.etat === "toutes" || (c.src === "Hermes" ? (f.etat === "actives" ? !c.pause : !!c.pause) : f.etat === "actives")) &&
-      gardeIA(c.ia_famille));
-  const seg = (cle, opts, nom) => `<div class="seg" role="group" aria-label="${nom}">${opts.map(([v, l]) => `<button type="button" class="${f[cle] === v ? "on" : ""}" data-f="${cle}" data-v="${v}" aria-pressed="${f[cle] === v}">${l}</button>`).join("")}</div>`;
-  const total = (voir("routines") ? taches.length : 0) + (voir("pc") ? mins.length : 0) + (voir("agents") ? agents.length : 0) + (voir("autres") ? autres.length : 0);
-  let h = titre("Schedule", "", `<button class="btn pri" data-act="nouvelle">New task</button>`, "", "Everything scheduled on this machine. Routines tasks can be paused here; the rest is read only.");
-  h += `<div class="filtres"><span class="lab">Source</span>${seg("src", [["toutes", "All"], ["routines", "Routines"], ["pc", 'PC timers'], ["agents", "browser-agents"], ["autres", "Other"]], "Source")}
-    <span class="lab">Status</span>${seg("etat", [["toutes", "All"], ["actives", "Active"], ["pause", "Paused"]], "Status")}
-    <span class="lab">Model</span>${seg("ia", [["toutes", "All"], ["local", "Local"], ["agy", "Antigravity"], ["openrouter", "OpenRouter"], ["none", "No AI"]], "Model")}
+function scheduleView() {
+  const e = S.state, f = S.f, q = f.q.trim().toLowerCase();
+  const keepTask = (name, extra = "") => !q || (name + " " + extra).toLowerCase().includes(q);
+  const show = s => f.src === "all" || f.src === s;
+  const agentFamily = m => !m || m === "-" ? "none" : /local/i.test(m) ? "local" : /openrouter/i.test(m) ? "openrouter" : /agy|gemini/i.test(m) ? "agy" : "other";
+  const keepAI = family => f.ai === "all" || (family || "none") === f.ai;
+  const tasks = e.tasks.filter(t => keepTask(t.name, t.description + " " + t.project + " " + (t.engine_text || "")) &&
+    (f.state === "all" || (f.state === "active" ? t.active && !t.paused : (t.paused || !t.active))) &&
+    keepAI(t.engine_family));
+  const mins = e.others.timers.filter(m => keepTask(m.name, m.command) && (f.state !== "pause" || !m.active) && keepAI("none"));
+  const agents = e.others.agents.filter(j => keepTask(j.name) && (f.state !== "pause" || j.paused) && keepAI(agentFamily(j.engine)));
+  const others = [...(e.others.hermes || []).map(c => ({...c, src: "Hermes"})), ...e.others.crontab.map(c => ({...c, src: "crontab", engine_family: "none"}))]
+    .filter(c => keepTask(c.name, (c.command || "") + " " + (c.engine_text || "")) &&
+      (f.state === "all" || (c.src === "Hermes" ? (f.state === "active" ? !c.paused : !!c.paused) : f.state === "active")) &&
+      keepAI(c.engine_family));
+  const seg = (key, opts, name) => `<div class="seg" role="group" aria-label="${name}">${opts.map(([v, l]) => `<button type="button" class="${f[key] === v ? "on" : ""}" data-f="${key}" data-v="${v}" aria-pressed="${f[key] === v}">${l}</button>`).join("")}</div>`;
+  const total = (show("routines") ? tasks.length : 0) + (show("pc") ? mins.length : 0) + (show("agents") ? agents.length : 0) + (show("others") ? others.length : 0);
+  let h = title("Schedule", "", `<button class="btn pri" data-act="new-task">New task</button>`, "", "Everything scheduled on this machine. Routines tasks can be paused here; the rest is read only.");
+  h += `<div class="filters"><span class="lab">Source</span>${seg("src", [["all", "All"], ["routines", "Routines"], ["pc", 'PC timers'], ["agents", "browser-agents"], ["others", "Other"]], "Source")}
+    <span class="lab">Status</span>${seg("state", [["all", "All"], ["active", "Active"], ["pause", "Paused"]], "Status")}
+    <span class="lab">Model</span>${seg("ai", [["all", "All"], ["local", "Local"], ["agy", "Antigravity"], ["openrouter", "OpenRouter"], ["none", "No AI"]], "Model")}
     <input type="search" id="q" placeholder="Search tasks…" value="${esc(f.q)}" aria-label="Search tasks" enterkeyhint="search" autocomplete="off"><span class="n" role="status">${plur(total, "result")}</span></div>`;
-  const pastilles = [];
-  if (f.src !== "toutes") pastilles.push(`<button data-raz="src">Source: ${{routines: "Routines", pc: "PC timers", agents: "browser-agents", autres: "Other"}[f.src]} ×</button>`);
-  if (f.etat !== "toutes") pastilles.push(`<button data-raz="etat">${f.etat === "actives" ? "Active" : "Paused"} ×</button>`);
-  if (f.ia !== "toutes") pastilles.push(`<button data-raz="ia">Model: ${{local: "Local", agy: "Antigravity", openrouter: "OpenRouter", none: "No AI"}[f.ia]} ×</button>`);
-  if (f.q) pastilles.push(`<button data-raz="q">\u201c${esc(f.q)}\u201d ×</button>`);
-  if (pastilles.length) h += `<div class="actifs">${pastilles.join("")}<button data-raz="tout">Clear all</button></div>`;
-  if (voir("routines")) {
-    h += `<section><div class="head"><h2>Routines tasks<span class="compte-n">${taches.length}</span></h2></div>`;
-    const entete = '<div class="ligne entete l-grille"><div>Task</div><div>When</div><div>Next run</div><div>Last run</div><div class="acts"></div></div>';
+  const chips = [];
+  if (f.src !== "all") chips.push(`<button data-clear="src">Source: ${{routines: "Routines", pc: "PC timers", agents: "browser-agents", others: "Other"}[f.src]} ×</button>`);
+  if (f.state !== "all") chips.push(`<button data-clear="state">${f.state === "active" ? "Active" : "Paused"} ×</button>`);
+  if (f.ai !== "all") chips.push(`<button data-clear="ai">Model: ${{local: "Local", agy: "Antigravity", openrouter: "OpenRouter", none: "No AI"}[f.ai]} ×</button>`);
+  if (f.q) chips.push(`<button data-clear="q">\u201c${esc(f.q)}\u201d ×</button>`);
+  if (chips.length) h += `<div class="active-filters">${chips.join("")}<button data-clear="all">Clear all</button></div>`;
+  if (show("routines")) {
+    h += `<section><div class="head"><h2>Routines tasks<span class="count-n">${tasks.length}</span></h2></div>`;
+    const headerRow = '<div class="row header-row l-grid"><div>Task</div><div>When</div><div>Next run</div><div>Last run</div><div class="acts"></div></div>';
     // with no filter or search: paused or inactive tasks fold under the running ones
-    const range = f.etat === "toutes" && !q ? taches.filter(t => (t.pause || !t.actif) && t.pause_par !== "script" && !t.problemes.length && !t.en_cours) : [];
-    const devant = taches.filter(t => !range.includes(t));
-    h += taches.length ? `${devant.length ? `<div class="lignes">${entete}${devant.map(ligneTache).join("")}</div>` : ""}${range.length ? `<details class="pli suite"><summary>Paused or inactive (${range.length})</summary><div class="lignes">${range.map(ligneTache).join("")}</div></details>` : ""}`
-      : `<div class="vide">${e.taches.length ? "No tasks match the filters." : "No tasks yet."}<button class="btn pri" data-act="nouvelle">Create a task</button></div>`;
+    const range = f.state === "all" && !q ? tasks.filter(t => (t.paused || !t.active) && t.paused_by !== "script" && !t.problems.length && !t.running) : [];
+    const shown = tasks.filter(t => !range.includes(t));
+    h += tasks.length ? `${shown.length ? `<div class="rows">${headerRow}${shown.map(taskRow).join("")}</div>` : ""}${range.length ? `<details class="fold more"><summary>Paused or inactive (${range.length})</summary><div class="rows">${range.map(taskRow).join("")}</div></details>` : ""}`
+      : `<div class="empty">${e.tasks.length ? "No tasks match the filters." : "No tasks yet."}<button class="btn pri" data-act="new-task">Create a task</button></div>`;
     h += "</section>";
   }
-  if (voir("pc")) {
-    const user = mins.filter(m => !m.systeme), sys = mins.filter(m => m.systeme);
-    const calmes = f.src === "toutes" && !q && f.etat === "toutes" && user.every(m => m.active && (m.en_cours || !m.dernier || m.resultat === "ok"));
-    h += `<section><div class="head"><h2>PC timers<span class="compte-n">${user.length}</span></h2><span class="muted">systemd, read only</span></div>`;
-    h += !user.length ? '<div class="vide ligne-calme">No timers.</div>' : calmes ? `<details class="pli suite"><summary>All timers on, no failure (${user.length})</summary><div class="lignes">${user.map(ligneMinuteur).join("")}</div></details>` : `<div class="lignes">${user.map(ligneMinuteur).join("")}</div>`;
-    if (sys.length) h += `<details class="pli" style="margin-top:10px"><summary>System timers (${sys.length})</summary><div class="lignes">${sys.map(ligneMinuteur).join("")}</div></details>`;
+  if (show("pc")) {
+    const user = mins.filter(m => !m.system), sys = mins.filter(m => m.system);
+    const allQuiet = f.src === "all" && !q && f.state === "all" && user.every(m => m.active && (m.running || !m.last || m.result === "ok"));
+    h += `<section><div class="head"><h2>PC timers<span class="count-n">${user.length}</span></h2><span class="muted">systemd, read only</span></div>`;
+    h += !user.length ? '<div class="empty row-quiet">No timers.</div>' : allQuiet ? `<details class="fold more"><summary>All timers on, no failure (${user.length})</summary><div class="rows">${user.map(timerRow).join("")}</div></details>` : `<div class="rows">${user.map(timerRow).join("")}</div>`;
+    if (sys.length) h += `<details class="fold" style="margin-top:10px"><summary>System timers (${sys.length})</summary><div class="rows">${sys.map(timerRow).join("")}</div></details>`;
     h += "</section>";
   }
-  if (voir("agents")) {
-    h += `<section><div class="head"><h2>Scheduled in browser-agents<span class="compte-n">${agents.length}</span></h2></div>`;
-    h += agents.length ? `<div class="lignes">${agents.map(j => `<div class="ligne l-grille"><div class="nom">${esc(j.nom)}<small>${esc(j.profil ? `profile ${j.profil}` : "")}</small></div><div class="cel">${esc(j.quand || "")}</div><div class="cel">${esc(j.etat || "")}</div><div class="cel cache-m">${esc(j.moteur && j.moteur !== "-" ? j.moteur : "")}</div><div>${j.pause ? pill("idle", "Paused") : j.erreur ? pill("bad", "Unreachable") : pill("ok", "Active")}</div></div>`).join("")}</div>`
-      : '<div class="vide ligne-calme" title="Tasks scheduled in browser-agents show up here.">Nothing scheduled.</div>';
+  if (show("agents")) {
+    h += `<section><div class="head"><h2>Scheduled in browser-agents<span class="count-n">${agents.length}</span></h2></div>`;
+    h += agents.length ? `<div class="rows">${agents.map(j => `<div class="row l-grid"><div class="name">${esc(j.name)}<small>${esc(j.profile ? `profile ${j.profile}` : "")}</small></div><div class="cell">${esc(j.when || "")}</div><div class="cell">${esc(j.state || "")}</div><div class="cell hide-m">${esc(j.engine && j.engine !== "-" ? j.engine : "")}</div><div>${j.paused ? pill("idle", "Paused") : j.error ? pill("bad", "Unreachable") : pill("ok", "Active")}</div></div>`).join("")}</div>`
+      : '<div class="empty row-quiet" title="Tasks scheduled in browser-agents show up here.">Nothing scheduled.</div>';
     h += "</section>";
   }
-  if (voir("autres")) {
-    h += `<section><div class="head"><h2>Other schedules<span class="compte-n">${autres.length}</span></h2><span class="muted">${(e.autres.hermes || []).length ? "Hermes (pause/resume) and crontab (read only)" : "crontab, read only"}</span></div>`;
-    h += autres.length ? `<div class="lignes"><div class="ligne entete l-grille"><div>Task</div><div>When</div><div>Next run</div><div>Last run</div><div class="acts"></div></div>${autres.map(c => {
+  if (show("others")) {
+    h += `<section><div class="head"><h2>Other schedules<span class="count-n">${others.length}</span></h2><span class="muted">${(e.others.hermes || []).length ? "Hermes (pause/resume) and crontab (read only)" : "crontab, read only"}</span></div>`;
+    h += others.length ? `<div class="rows"><div class="row header-row l-grid"><div>Task</div><div>When</div><div>Next run</div><div>Last run</div><div class="acts"></div></div>${others.map(c => {
       if (c.src === "Hermes") {
-        const etat = c.erreur ? pill("bad", "Unreachable") : c.pause ? pill("idle", "Paused") : pill("ok", "Active");
-        const sub = [c.commande, c.moteur_texte].filter(Boolean).join(" · ");
-        const btn = !c.erreur && c.id ? `<button class="btn ghost" data-act="${c.pause ? "hermes-reprendre" : "hermes-pause"}" data-id="${esc(c.id)}" aria-label="${c.pause ? "Resume" : "Pause"} \u201c${esc(c.nom)}\u201d">${c.pause ? "Resume" : "Pause"}</button>` : "";
-        return `<div class="ligne l-grille"><div class="nom">${esc(c.nom)} ${etat}<small>${esc(sub)}</small></div><div class="cel">${esc(c.quand || "")}</div><div class="cel">${c.prochain ? prochainCell(c.prochain) : `<span class="muted">${c.pause ? "paused" : "none planned"}</span>`}</div><div class="cel cache-m">${c.dernier ? `${statut(c.dernier.statut)}<small>${relatif(c.dernier.debut)}</small>` : '<span class="muted">never run</span>'}</div><div class="acts"><span class="puce">Hermes</span>${btn}</div></div>`;
+        const state = c.error ? pill("bad", "Unreachable") : c.paused ? pill("idle", "Paused") : pill("ok", "Active");
+        const sub = [c.command, c.engine_text].filter(Boolean).join(" · ");
+        const btn = !c.error && c.id ? `<button class="btn ghost" data-act="${c.paused ? "hermes-resume" : "hermes-pause"}" data-id="${esc(c.id)}" aria-label="${c.paused ? "Resume" : "Pause"} \u201c${esc(c.name)}\u201d">${c.paused ? "Resume" : "Pause"}</button>` : "";
+        return `<div class="row l-grid"><div class="name">${esc(c.name)} ${state}<small>${esc(sub)}</small></div><div class="cell">${esc(c.when || "")}</div><div class="cell">${c.next ? nextCell(c.next) : `<span class="muted">${c.paused ? "paused" : "none planned"}</span>`}</div><div class="cell hide-m">${c.last ? `${status(c.last.status)}<small>${relative(c.last.started)}</small>` : '<span class="muted">never run</span>'}</div><div class="acts"><span class="chip">Hermes</span>${btn}</div></div>`;
       }
-      return `<div class="ligne l-grille"><div class="nom">${esc(c.nom)}<small>${esc(c.commande || "")}</small></div><div class="cel">${esc(c.quand || "")}</div><div class="cel"></div><div class="cel cache-m"></div><div class="acts"><span class="puce">${esc(c.src)}</span></div></div>`;
-    }).join("")}</div>` : '<div class="vide">Nothing in crontab.</div>';
+      return `<div class="row l-grid"><div class="name">${esc(c.name)}<small>${esc(c.command || "")}</small></div><div class="cell">${esc(c.when || "")}</div><div class="cell"></div><div class="cell hide-m"></div><div class="acts"><span class="chip">${esc(c.src)}</span></div></div>`;
+    }).join("")}</div>` : '<div class="empty">Nothing in crontab.</div>';
     h += "</section>";
   }
   return h;
 }
-function ligneTache(t) {
-  const d = t.dernier;
-  const etat = t.problemes.length ? pill("bad", "Task file rejected") : t.en_cours ? pill("run", "Running") : t.pause ? pill("idle", "Paused") : !t.actif ? pill("idle", t.attente ? "Waiting" : "Inactive") : "";
-  return `<div class="ligne cliquable l-grille" data-href="#task/${esc(t.id)}"><div class="nom">${esc(t.nom)} ${etat}<small>${esc(t.projet ? t.projet + " · " : "")}${esc(t.moteur_texte)}</small></div>
-    <div class="cel">${esc(t.quand_texte || t.quand || "not scheduled")}</div>
-    <div class="cel">${t.prochain ? prochainCell(t.prochain) : `<span class="muted">${t.pause ? "paused" : !t.actif ? "inactive" : "none planned"}</span>`}</div>
-    <div class="cel">${d ? `${statut(d.statut)}<small>${relatif(d.debut)}</small>` : '<span class="muted">never run</span>'}</div>
-    <div class="acts"><button class="btn" data-act="lancer" data-id="${esc(t.id)}" aria-label="Run \u201c${esc(t.nom)}\u201d" ${indispo(bloque(t))}>Run</button>
-      ${t.actif ? `<button class="btn ghost" data-act="${t.pause ? "reprendre" : "pause"}" data-id="${esc(t.id)}" aria-label="${t.pause ? "Resume" : "Pause"} \u201c${esc(t.nom)}\u201d">${t.pause ? "Resume" : "Pause"}</button>` : ""}</div></div>`;
+function taskRow(t) {
+  const d = t.last;
+  const state = t.problems.length ? pill("bad", "Task file rejected") : t.running ? pill("run", "Running") : t.paused ? pill("idle", "Paused") : !t.active ? pill("idle", t.waiting ? "Waiting" : "Inactive") : "";
+  return `<div class="row clickable l-grid" data-href="#task/${esc(t.id)}"><div class="name">${esc(t.name)} ${state}<small>${esc(t.project ? t.project + " · " : "")}${esc(t.engine_text)}</small></div>
+    <div class="cell">${esc(t.when_text || t.when || "not scheduled")}</div>
+    <div class="cell">${t.next ? nextCell(t.next) : `<span class="muted">${t.paused ? "paused" : !t.active ? "inactive" : "none planned"}</span>`}</div>
+    <div class="cell">${d ? `${status(d.status)}<small>${relative(d.started)}</small>` : '<span class="muted">never run</span>'}</div>
+    <div class="acts"><button class="btn" data-act="run" data-id="${esc(t.id)}" aria-label="Run \u201c${esc(t.name)}\u201d" ${unavailable(blockedReason(t))}>Run</button>
+      ${t.active ? `<button class="btn ghost" data-act="${t.paused ? "resume" : "pause"}" data-id="${esc(t.id)}" aria-label="${t.paused ? "Resume" : "Pause"} \u201c${esc(t.name)}\u201d">${t.paused ? "Resume" : "Pause"}</button>` : ""}</div></div>`;
 }
-const bloque = t => t.en_cours ? "Already running" : t.problemes?.length ? "Task file rejected: see the details" : t.attente ? `Waiting: ${t.attente}` : "";
-function ligneMinuteur(m) {
-  const res = m.en_cours ? pill("run", "Running") : !m.dernier ? pill("idle", "Never run") : m.resultat === "ok" ? pill("ok", "Succeeded") : pill("bad", `Failed (${m.resultat}${m.code && m.code !== "0" ? ", code " + m.code : ""})`);
-  return `<div class="ligne l-grille"><div class="nom">${esc(m.nom)}<small title="${esc(m.commande)}">${esc(m.unite)}${m.active ? "" : " · disabled"}</small></div>
-    <div class="cel">${esc(m.quand || "not scheduled")}</div><div class="cel">${prochainCell(m.prochain)}</div>
-    <div class="cel">${res}<small>${m.dernier ? relatif(m.dernier) : ""}</small></div>
-    <div class="acts"><button class="btn ghost" data-act="journal" data-unite="${esc(m.unite)}" data-nom="${esc(m.nom)}" data-commande="${esc(m.commande || "")}" aria-label="Log of \u201c${esc(m.nom)}\u201d">Log</button></div></div>`;
+const blockedReason = t => t.running ? "Already running" : t.problems?.length ? "Task file rejected: see the details" : t.waiting ? `Waiting: ${t.waiting}` : "";
+function timerRow(m) {
+  const res = m.running ? pill("run", "Running") : !m.last ? pill("idle", "Never run") : m.result === "ok" ? pill("ok", "Succeeded") : pill("bad", `Failed (${m.result}${m.code && m.code !== "0" ? ", code " + m.code : ""})`);
+  return `<div class="row l-grid"><div class="name">${esc(m.name)}<small title="${esc(m.command)}">${esc(m.unit)}${m.active ? "" : " · disabled"}</small></div>
+    <div class="cell">${esc(m.when || "not scheduled")}</div><div class="cell">${nextCell(m.next)}</div>
+    <div class="cell">${res}<small>${m.last ? relative(m.last) : ""}</small></div>
+    <div class="acts"><button class="btn ghost" data-act="log" data-unit="${esc(m.unit)}" data-name="${esc(m.name)}" data-command="${esc(m.command || "")}" aria-label="Log of \u201c${esc(m.name)}\u201d">Log</button></div></div>`;
 }
 
 // ---- To review ---------------------------------------------------------------------------------------------------------
 // Filters: one brick = one key of S.f, the value read on the draft and its label. Adding one = one line here.
-const PLATEFORMES = {tiktok: "TikTok", facebook: "Facebook", instagram: "Instagram", youtube: "YouTube", linkedin: "LinkedIn", x: "X", telegram: "Telegram"};
-const nomPlateforme = p => { const k = String(p || "").split(" ")[0].toLowerCase(); return PLATEFORMES[k] || (k ? k.charAt(0).toUpperCase() + k.slice(1) : "No platform"); };
-const nomProjet = p => p ? p.split(/[-_]/).map(m => m.charAt(0).toUpperCase() + m.slice(1)).join(" ") : "No project";
-const nomNature = n => { n = (S.etat.natures || {})[n] || n; return n ? n.charAt(0).toUpperCase() + n.slice(1) : "Other"; };
-const BRIQUES_B = [
-  {k: "bpr", nom: "Project", tous: "All projects", val: b => b.projet || "", lib: nomProjet, puces: true},
-  {k: "bco", nom: "Account", tous: "All accounts", val: b => b.compte || "", lib: v => v || "No account"},
-  {k: "bpf", nom: "Platform", tous: "All platforms", val: b => nomPlateforme(b.plateforme), lib: v => v},
-  {k: "bna", nom: "Type", tous: "All types", val: b => nomNature(b.nature), lib: v => v},
-  {k: "bta", nom: "Task", tous: "All tasks", val: b => b.nom || b.tache, lib: v => v},
+const PLATFORMS = {tiktok: "TikTok", facebook: "Facebook", instagram: "Instagram", youtube: "YouTube", linkedin: "LinkedIn", x: "X", telegram: "Telegram"};
+const platformName = p => { const k = String(p || "").split(" ")[0].toLowerCase(); return PLATFORMS[k] || (k ? k.charAt(0).toUpperCase() + k.slice(1) : "No platform"); };
+const projectName = p => p ? p.split(/[-_]/).map(m => m.charAt(0).toUpperCase() + m.slice(1)).join(" ") : "No project";
+const kindName = n => { n = (S.state.kinds || {})[n] || n; return n ? n.charAt(0).toUpperCase() + n.slice(1) : "Other"; };
+const DRAFT_FILTERS = [
+  {k: "dProject", name: "Project", everyLabel: "All projects", val: b => b.project || "", label: projectName, asChips: true},
+  {k: "dAccount", name: "Account", everyLabel: "All accounts", val: b => b.account || "", label: v => v || "No account"},
+  {k: "dPlatform", name: "Platform", everyLabel: "All platforms", val: b => platformName(b.platform), label: v => v},
+  {k: "dKind", name: "Type", everyLabel: "All types", val: b => kindName(b.kind), label: v => v},
+  {k: "dTask", name: "Task", everyLabel: "All tasks", val: b => b.task_name || b.task, label: v => v},
 ];
-const TRIS_B = {recents: "Newest first", anciens: "Oldest first"};
+const DRAFT_SORTS = {newest: "Newest first", oldest: "Oldest first"};
 // chosen value: "" = all, otherwise "=" + value (an empty value, "No project", stays selectable)
-const dansBrique = (br, b) => !S.f[br.k] || "=" + br.val(b) === S.f[br.k];
-const duStatutB = (b, s = S.f.bst) => s === "tous" || b.statut === s;
-const cherchableB = b => [titreB(b.titre), b.texte, b.contexte, b.compte, b.nom].join(" ").toLowerCase();
-const chercheB = b => { const q = S.f.bq.trim().toLowerCase(); return !q || cherchableB(b).includes(q); };
+const inBrick = (br, b) => !S.f[br.k] || "=" + br.val(b) === S.f[br.k];
+const hasStatus = (b, s = S.f.dStatus) => s === "all" || b.status === s;
+const searchableText = b => [draftTitle(b.title), b.text, b.context, b.account, b.task_name].join(" ").toLowerCase();
+const matchesSearch = b => { const q = S.f.dSearch.trim().toLowerCase(); return !q || searchableText(b).includes(q); };
 // the drafts that pass every filter but `sauf`: the count each choice shows
-const filtresB = (sauf = null, statut = S.f.bst) => S.etat.brouillons.filter(b => duStatutB(b, statut) && chercheB(b) && BRIQUES_B.every(br => br.k === sauf || dansBrique(br, b)));
-function choixB(br) {
-  const par = new Map();
-  for (const b of filtresB(br.k)) par.set(br.val(b), (par.get(br.val(b)) || 0) + 1);
-  if (S.f[br.k] && !par.has(S.f[br.k].slice(1))) par.set(S.f[br.k].slice(1), 0);   // the current choice stays visible, even at zero
-  return [...par].sort((a, b) => b[1] - a[1] || br.lib(a[0]).localeCompare(br.lib(b[0])));
+const filteredDrafts = (except = null, status = S.f.dStatus) => S.state.drafts.filter(b => hasStatus(b, status) && matchesSearch(b) && DRAFT_FILTERS.every(br => br.k === except || inBrick(br, b)));
+function filterChoices(br) {
+  const by = new Map();
+  for (const b of filteredDrafts(br.k)) by.set(br.val(b), (by.get(br.val(b)) || 0) + 1);
+  if (S.f[br.k] && !by.has(S.f[br.k].slice(1))) by.set(S.f[br.k].slice(1), 0);   // the current choice stays visible, even at zero
+  return [...by].sort((a, b) => b[1] - a[1] || br.label(a[0]).localeCompare(br.label(b[0])));
 }
-const itemsB = br => [{value: "", label: br.tous, hint: String(filtresB(br.k).length)}, ...choixB(br).map(([v, n]) => ({value: "=" + v, label: br.lib(v), hint: String(n)}))];
-function aValider() {
-  const f = S.f, liste = filtresB();
-  if (f.btri === "anciens") liste.reverse();
-  const n = s => filtresB(null, s).length;
-  let h = titre("To review", "", "", "", "The texts prepared by the tasks (replies, messages, posts). Nothing is published without your approval.");
+const brickItems = br => [{value: "", label: br.everyLabel, hint: String(filteredDrafts(br.k).length)}, ...filterChoices(br).map(([v, n]) => ({value: "=" + v, label: br.label(v), hint: String(n)}))];
+function toReview() {
+  const f = S.f, list = filteredDrafts();
+  if (f.dSort === "oldest") list.reverse();
+  const n = s => filteredDrafts(null, s).length;
+  let h = title("To review", "", "", "", "The texts prepared by the tasks (replies, messages, posts). Nothing is published without your approval.");
   h += `<details class="note"><summary>How approval works</summary>Approve marks the text as ready. A task that has its own sending script picks it up from there; otherwise “Copy” puts the text on the clipboard.</details>`;
-  h += `<div class="filtres filtres-b"><div class="seg" role="group" aria-label="Status">${[["a_valider", "To review"], ["valide", "Approved"], ["publie", "Published"], ["rejete", "Rejected"], ["tous", "All"]].map(([v, l]) => `<button type="button" class="${f.bst === v ? "on" : ""}" data-f="bst" data-v="${v}" aria-pressed="${f.bst === v}">${l} (${n(v)})</button>`).join("")}</div>
-    <input type="search" id="bq" placeholder="Search a name, a text…" aria-label="Search drafts" value="${esc(f.bq)}" enterkeyhint="search" autocomplete="off">`;
-  for (const br of BRIQUES_B.filter(x => x.puces)) {
-    const total = filtresB(br.k).length;
+  h += `<div class="filters filters-b"><div class="seg" role="group" aria-label="Status">${[["a_valider", "To review"], ["valide", "Approved"], ["publie", "Published"], ["rejete", "Rejected"], ["all", "All"]].map(([v, l]) => `<button type="button" class="${f.dStatus === v ? "on" : ""}" data-f="dStatus" data-v="${v}" aria-pressed="${f.dStatus === v}">${l} (${n(v)})</button>`).join("")}</div>
+    <input type="search" id="dSearch" placeholder="Search a name, a text…" aria-label="Search drafts" value="${esc(f.dSearch)}" enterkeyhint="search" autocomplete="off">`;
+  for (const br of DRAFT_FILTERS.filter(x => x.asChips)) {
+    const total = filteredDrafts(br.k).length;
     if (!total && !f[br.k]) continue;
-    h += `<div class="puces-f" role="group" aria-label="${br.nom}"><span class="lab">${br.nom}</span>${[["", br.tous, total], ...choixB(br).map(([v, c]) => ["=" + v, br.lib(v), c])].map(([v, l, c]) => `<button type="button" class="pf${f[br.k] === v ? " on" : ""}" data-f="${br.k}" data-v="${esc(v)}" aria-pressed="${f[br.k] === v}">${esc(l)}<span>${c}</span></button>`).join("")}</div>`;
+    h += `<div class="chips-f" role="group" aria-label="${br.name}"><span class="lab">${br.name}</span>${[["", br.everyLabel, total], ...filterChoices(br).map(([v, c]) => ["=" + v, br.label(v), c])].map(([v, l, c]) => `<button type="button" class="pf${f[br.k] === v ? " on" : ""}" data-f="${br.k}" data-v="${esc(v)}" aria-pressed="${f[br.k] === v}">${esc(l)}<span>${c}</span></button>`).join("")}</div>`;
   }
-  h += `<div class="menus-f">${BRIQUES_B.filter(x => !x.puces).filter(br => f[br.k] || choixB(br).length > 1).map(br => `<button class="btn choix${f[br.k] ? " actif" : ""}" aria-haspopup="menu" aria-expanded="false" type="button" data-brique="${br.k}" aria-label="${br.nom}: ${esc(f[br.k] ? br.lib(f[br.k].slice(1)) : br.tous)}">${esc(f[br.k] ? br.lib(f[br.k].slice(1)) : br.tous)}</button>`).join("")}<button class="btn choix" aria-haspopup="menu" aria-expanded="false" type="button" data-brique="btri" aria-label="Sort: ${TRIS_B[f.btri]}" ${liste.length ? "" : "hidden"}>${TRIS_B[f.btri]}</button><span class="n" role="status">${plur(liste.length, "draft")}</span></div></div>`;
-  const actifs = BRIQUES_B.filter(br => f[br.k]).map(br => `<button type="button" data-raz-b="${br.k}" aria-label="Remove filter ${br.nom}: ${esc(br.lib(f[br.k].slice(1)))}">${br.nom}: ${esc(br.lib(f[br.k].slice(1)))} ×</button>`);
-  if (f.bq.trim()) actifs.push(`<button type="button" data-raz-b="bq" aria-label="Clear the search">“${esc(f.bq.trim())}” ×</button>`);
-  if (actifs.length) h += `<div class="actifs">${actifs.join("")}<button type="button" data-raz-b="tout">Clear all</button></div>`;
-  if (!liste.length) return h + `<div class="vide">${actifs.length ? `No drafts match these filters.<button type="button" class="btn" data-raz-b="tout">Clear all filters</button>` : f.bst === "a_valider" ? "Nothing to review. Tasks that produce drafts put them here." : "No drafts in this list."}</div>`;
-  const groupes = new Map();
-  for (const b of liste) { const k = `${b.tache}/${b.passage}`; if (!groupes.has(k)) groupes.set(k, []); groupes.get(k).push(b); }
-  for (const [k, bs] of groupes) {
-    h += `<div class="groupe-b"><div class="head"><h3><a href="#run/${esc(k)}">${esc(bs[0].nom || bs[0].tache)}</a></h3><span class="muted">${esc(nomProjet(bs[0].projet))} · ${quandDate(bs[0].date)}</span></div><div class="brouillons">${bs.map(carteBrouillon).join("")}</div></div>`;
+  h += `<div class="menus-f">${DRAFT_FILTERS.filter(x => !x.asChips).filter(br => f[br.k] || filterChoices(br).length > 1).map(br => `<button class="btn choice${f[br.k] ? " chosen" : ""}" aria-haspopup="menu" aria-expanded="false" type="button" data-brick="${br.k}" aria-label="${br.name}: ${esc(f[br.k] ? br.label(f[br.k].slice(1)) : br.everyLabel)}">${esc(f[br.k] ? br.label(f[br.k].slice(1)) : br.everyLabel)}</button>`).join("")}<button class="btn choice" aria-haspopup="menu" aria-expanded="false" type="button" data-brick="btri" aria-label="Sort: ${DRAFT_SORTS[f.dSort]}" ${list.length ? "" : "hidden"}>${DRAFT_SORTS[f.dSort]}</button><span class="n" role="status">${plur(list.length, "draft")}</span></div></div>`;
+  const activeFilters = DRAFT_FILTERS.filter(br => f[br.k]).map(br => `<button type="button" data-clear-b="${br.k}" aria-label="Remove filter ${br.name}: ${esc(br.label(f[br.k].slice(1)))}">${br.name}: ${esc(br.label(f[br.k].slice(1)))} ×</button>`);
+  if (f.dSearch.trim()) activeFilters.push(`<button type="button" data-clear-b="dSearch" aria-label="Clear the search">“${esc(f.dSearch.trim())}” ×</button>`);
+  if (activeFilters.length) h += `<div class="active-filters">${activeFilters.join("")}<button type="button" data-clear-b="all">Clear all</button></div>`;
+  if (!list.length) return h + `<div class="empty">${activeFilters.length ? `No drafts match these filters.<button type="button" class="btn" data-clear-b="all">Clear all filters</button>` : f.dStatus === "a_valider" ? "Nothing to review. Tasks that produce drafts put them here." : "No drafts in this list."}</div>`;
+  const groups = new Map();
+  for (const b of list) { const k = `${b.task}/${b.run}`; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(b); }
+  for (const [k, bs] of groups) {
+    h += `<div class="group-b"><div class="head"><h3><a href="#run/${esc(k)}">${esc(bs[0].task_name || bs[0].task)}</a></h3><span class="muted">${esc(projectName(bs[0].project))} · ${dateText(bs[0].date)}</span></div><div class="drafts">${bs.map(draftCard).join("")}</div></div>`;
   }
   return h;
 }
 // what goes out with the post: images, carousel pages, video (files of the run) ----
-const urlMedia = (b, f) => `/api/media?tache=${encodeURIComponent(b.tache)}&p=${encodeURIComponent(b.passage)}&f=${encodeURIComponent(f)}`;
-const estImage = f => /\.(jpe?g|png|webp|gif)$/i.test(f);
-function mediasB(b) {
-  if (!b.medias?.length) return "";
-  const img = b.medias.filter(estImage), vid = b.medias.filter(f => /\.(mp4|webm)$/i.test(f)), pdf = b.medias.filter(f => /\.pdf$/i.test(f));
-  const noms = [img.length ? pdf.length ? plur(img.length, "carousel slide") : plur(img.length, "image") : "", vid.length ? plur(vid.length, "video") : ""].filter(Boolean).join(", ");
-  return `<div class="medias" data-medias="${esc([b.tache, b.passage, b.id].join("/"))}"><div class="medias-t"><span>Attached to the post: ${noms || plur(pdf.length, "document")}</span>${pdf.map(f => `<a href="${esc(urlMedia(b, f))}" target="_blank" rel="noopener">Open PDF ↗</a>`).join("")}</div>
-    ${vid.map(f => `<video controls playsinline preload="metadata" src="${esc(urlMedia(b, f))}" aria-label="Video of the post"></video>`).join("")}
-    ${img.length ? `<div class="bande">${img.map((f, i) => `<button type="button" data-voir="${i}" aria-label="Enlarge ${pdf.length ? "slide" : "image"} ${i + 1} of ${img.length}"><img src="${esc(urlMedia(b, f))}" alt="" loading="lazy"></button>`).join("")}</div>` : ""}</div>`;
+const mediaUrl = (b, f) => `/api/media?task=${encodeURIComponent(b.task)}&run=${encodeURIComponent(b.run)}&f=${encodeURIComponent(f)}`;
+const isImage = f => /\.(jpe?g|png|webp|gif)$/i.test(f);
+function draftMedia(b) {
+  if (!b.media?.length) return "";
+  const img = b.media.filter(isImage), vid = b.media.filter(f => /\.(mp4|webm)$/i.test(f)), pdf = b.media.filter(f => /\.pdf$/i.test(f));
+  const names = [img.length ? pdf.length ? plur(img.length, "carousel slide") : plur(img.length, "image") : "", vid.length ? plur(vid.length, "video") : ""].filter(Boolean).join(", ");
+  return `<div class="media" data-media="${esc([b.task, b.run, b.id].join("/"))}"><div class="media-t"><span>Attached to the post: ${names || plur(pdf.length, "document")}</span>${pdf.map(f => `<a href="${esc(mediaUrl(b, f))}" target="_blank" rel="noopener">Open PDF ↗</a>`).join("")}</div>
+    ${vid.map(f => `<video controls playsinline preload="metadata" src="${esc(mediaUrl(b, f))}" aria-label="Video of the post"></video>`).join("")}
+    ${img.length ? `<div class="strip">${img.map((f, i) => `<button type="button" data-view="${i}" aria-label="Enlarge ${pdf.length ? "slide" : "image"} ${i + 1} of ${img.length}"><img src="${esc(mediaUrl(b, f))}" alt="" loading="lazy"></button>`).join("")}</div>` : ""}</div>`;
 }
-function visionneuse(bouton) {
-  const dlg = $("#dlg"), srcs = $$("img", bouton.closest(".bande")).map(i => i.src);
-  let i = +bouton.dataset.voir;
-  S.retourFocus = bouton;
-  dlg.innerHTML = `<div class="dlg visio"><div class="haut"><h2 id="dlg-titre" role="status"></h2><button class="btn ghost" data-fermer aria-label="Close">✕</button></div><img alt="">${srcs.length > 1 ? `<div class="bas"><button class="btn" type="button" data-pas="-1">Previous</button><button class="btn" type="button" data-pas="1">Next</button></div>` : ""}</div>`;
-  const aller = n => { i = Math.max(0, Math.min(srcs.length - 1, n)); $("img", dlg).src = srcs[i]; const l = `${i + 1} of ${srcs.length}`; $("#dlg-titre").textContent = l; $("img", dlg).alt = `Image ${l}`; $$("[data-pas]", dlg).forEach(b => { b.disabled = i + +b.dataset.pas < 0 || i + +b.dataset.pas >= srcs.length; }); };
-  $$("[data-pas]", dlg).forEach(b => b.addEventListener("click", () => aller(i + +b.dataset.pas)));
-  $(".visio", dlg).addEventListener("keydown", e => { if (e.key === "ArrowLeft") aller(i - 1); if (e.key === "ArrowRight") aller(i + 1); });
-  aller(i); dlg.showModal();
+function viewer(button) {
+  const dlg = $("#dlg"), srcs = $$("img", button.closest(".strip")).map(i => i.src);
+  let i = +button.dataset.show;
+  S.returnFocus = button;
+  dlg.innerHTML = `<div class="dlg viewer"><div class="top"><h2 id="dlg-title" role="status"></h2><button class="btn ghost" data-close aria-label="Close">✕</button></div><img alt="">${srcs.length > 1 ? `<div class="foot"><button class="btn" type="button" data-step="-1">Previous</button><button class="btn" type="button" data-step="1">Next</button></div>` : ""}</div>`;
+  const goTo = n => { i = Math.max(0, Math.min(srcs.length - 1, n)); $("img", dlg).src = srcs[i]; const l = `${i + 1} of ${srcs.length}`; $("#dlg-title").textContent = l; $("img", dlg).alt = `Image ${l}`; $$("[data-step]", dlg).forEach(b => { b.disabled = i + +b.dataset.step < 0 || i + +b.dataset.step >= srcs.length; }); };
+  $$("[data-step]", dlg).forEach(b => b.addEventListener("click", () => goTo(i + +b.dataset.step)));
+  $(".viewer", dlg).addEventListener("keydown", e => { if (e.key === "ArrowLeft") goTo(i - 1); if (e.key === "ArrowRight") goTo(i + 1); });
+  goTo(i); dlg.showModal();
 }
-function carteBrouillon(b) {
-  const cle = `${b.tache}/${b.passage}/${b.id}`, texte = S.edits[cle] ?? b.texte, fige = b.statut === "publie";
-  const modifie = texte !== b.propose;
-  return `<article class="brouillon ${esc(b.statut)}" data-cle="${esc(cle)}"><div class="haut"><b>${esc(titreB(b.titre) || "Draft " + b.id)}</b>${b.nature ? `<span class="puce nature ${b.nature === "post" ? "" : /message/i.test(nomNature(b.nature)) ? "n-msg" : /repl/i.test(nomNature(b.nature)) ? "n-rep" : "n-com"}">${esc((S.etat.natures || {})[b.nature] || b.nature)}</span>` : ""}${b.plateforme ? `<span class="puce">${esc(b.plateforme)}</span>` : ""}${pill(...(b.arrete ? ["idle", "Conversation stopped"] : BST[b.statut] || BST.a_valider))}${lienExterne(b.lien) ? `<a href="${esc(b.lien)}" target="_blank" rel="noopener">Open ↗</a>` : ""}</div>
-    ${mediasB(b)}${conversationB(b, texte, fige, modifie)}
-    <div class="bas">${b.statut === "a_valider" ? `<button class="btn pri" data-b="valider">${b.aimer ? "Approve reply + like" : "Approve"}</button>${aimable(b) ? `<button class="btn" data-b="aimer_seul" title="Likes it and sends no reply">Like only</button>` : ""}<button class="btn bad" data-b="rejeter">Reject</button>${b.ref ? `<button class="btn" data-b="arreter" title="Rejects this draft and prepares nothing more for this comment thread or conversation">Stop conversation</button>` : ""}` : fige ? "" : `<button class="btn" data-b="remettre">Back to review</button>`}
-      ${!fige && modifie && b.statut !== "a_valider" ? `<button class="btn" data-b="modifier">Save text</button>` : ""}
-      <button class="btn ghost" data-b="copier">Copy</button>${modifie && !fige ? `<button class="btn ghost" data-b="initial">Restore proposed text</button>` : ""}
-      <span class="info${trop(texte, b.limite) ? " trop" : ""}" data-limite="${b.limite || ""}">${compteB(texte, b.limite)}</span></div></article>`;
+function draftCard(b) {
+  const key = `${b.task}/${b.run}/${b.id}`, text = S.edits[key] ?? b.text, frozen = b.status === "publie";
+  const edited = text !== b.proposed;
+  return `<article class="draft ${esc(b.status)}" data-key="${esc(key)}"><div class="top"><b>${esc(draftTitle(b.title) || "Draft " + b.id)}</b>${b.kind ? `<span class="chip kind ${b.kind === "post" ? "" : /message/i.test(kindName(b.kind)) ? "n-msg" : /repl/i.test(kindName(b.kind)) ? "n-reply" : "n-comment"}">${esc((S.state.kinds || {})[b.kind] || b.kind)}</span>` : ""}${b.platform ? `<span class="chip">${esc(b.platform)}</span>` : ""}${pill(...(b.stopped ? ["idle", "Conversation stopped"] : DRAFT_PILLS[b.status] || DRAFT_PILLS.to_review))}${externalLink(b.link) ? `<a href="${esc(b.link)}" target="_blank" rel="noopener">Open ↗</a>` : ""}</div>
+    ${draftMedia(b)}${conversation(b, text, frozen, edited)}
+    <div class="foot">${b.status === "a_valider" ? `<button class="btn pri" data-b="approve">${b.like ? "Approve reply + like" : "Approve"}</button>${likeable(b) ? `<button class="btn" data-b="like_only" title="Likes it and sends no reply">Like only</button>` : ""}<button class="btn bad" data-b="reject">Reject</button>${b.ref ? `<button class="btn" data-b="stop" title="Rejects this draft and prepares nothing more for this comment thread or conversation">Stop conversation</button>` : ""}` : frozen ? "" : `<button class="btn" data-b="restore">Back to review</button>`}
+      ${!frozen && edited && b.status !== "a_valider" ? `<button class="btn" data-b="edit">Save text</button>` : ""}
+      <button class="btn ghost" data-b="copy">Copy</button>${edited && !frozen ? `<button class="btn ghost" data-b="initial">Restore proposed text</button>` : ""}
+      <span class="info${tooLong(text, b.limit) ? " over" : ""}" data-limit="${b.limit || ""}">${lengthNote(text, b.limit)}</span></div></article>`;
 }
 // ---- the exchange as bubbles: the draft's `fil` field ----
-const aimable = b => !!b.aimable && b.statut !== "rejete";
-const COEUR = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.5 8.2 3.4 4.5 7 4.5c2.1 0 3.6 1.2 5 3 1.4-1.8 2.9-3 5-3 3.6 0 5.5 3.7 4.3 6.8-1.8 4.6-9.3 9.2-9.3 9.2z"/></svg>';
-function coeurB(b) {
-  if (!aimable(b) && !b.aime) return "";
-  const on = !!(b.aimer || b.aime), fini = b.aime || b.statut === "publie" || (b.statut === "valide" && b.sans_reponse);
-  const titre = b.aime ? "Liked" : on ? (fini ? "Will be liked at the next send" : "Will be liked when approved: tap to cancel") : "Like this " + (/message/i.test(nomNature(b.nature)) ? "message" : "comment");
-  return `<button type="button" class="coeur${on ? " on" : ""}${b.aime ? " fait" : ""}" ${fini ? "disabled" : `data-b="${on ? "ne_plus_aimer" : "aimer"}"`} aria-pressed="${on}" aria-label="${esc(titre)}" title="${esc(titre)}">${COEUR}<span>${b.aime ? "Liked" : on ? "Like" : "Like"}</span></button>`;
+const likeable = b => !!b.likeable && b.status !== "rejete";
+const HEART = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.5 8.2 3.4 4.5 7 4.5c2.1 0 3.6 1.2 5 3 1.4-1.8 2.9-3 5-3 3.6 0 5.5 3.7 4.3 6.8-1.8 4.6-9.3 9.2-9.3 9.2z"/></svg>';
+function heartButton(b) {
+  if (!likeable(b) && !b.liked) return "";
+  const on = !!(b.like || b.liked), done = b.liked || b.status === "publie" || (b.status === "valide" && b.no_reply);
+  const title = b.liked ? "Liked" : on ? (done ? "Will be liked at the next send" : "Will be liked when approved: tap to cancel") : "Like this " + (/message/i.test(kindName(b.kind)) ? "message" : "comment");
+  return `<button type="button" class="heart${on ? " on" : ""}${b.liked ? " done" : ""}" ${done ? "disabled" : `data-b="${on ? "unlike" : "like"}"`} aria-pressed="${on}" aria-label="${esc(title)}" title="${esc(title)}">${HEART}<span>${b.liked ? "Liked" : on ? "Like" : "Like"}</span></button>`;
 }
-function bulle(m, derniere, b) {
-  const tete = [m.de === "nous" ? "You" : m.auteur || "Them", m.date].filter(Boolean).join(" · ");
-  const long = !derniere && m.texte.length > 280;
-  return `<div class="bulle ${m.de === "nous" ? "nous" : "eux"}${derniere ? " cible" : ""}"><div class="qui">${esc(tete)}</div><div class="txt${long ? " replie" : ""}"${long ? ' role="button" tabindex="0" aria-expanded="false" title="Show the whole message"' : ""}><span class="c">${esc(m.texte)}</span></div>${derniere && b ? coeurB(b) : ""}</div>`;
+function bulle(m, isLast, b) {
+  const heading = [m.from === "nous" ? "You" : m.author || "Them", m.date].filter(Boolean).join(" · ");
+  const long = !isLast && m.text.length > 280;
+  return `<div class="bubble ${m.from === "nous" ? "us" : "them"}${isLast ? " target" : ""}"><div class="who">${esc(heading)}</div><div class="txt${long ? " folded" : ""}"${long ? ' role="button" tabindex="0" aria-expanded="false" title="Show the whole message"' : ""}><span class="c">${esc(m.text)}</span></div>${isLast && b ? heartButton(b) : ""}</div>`;
 }
 // what the context says beyond the bubbles: the lines that only repeat a message of the thread are left out
-function detailsB(b) {
-  let c = b.contexte || "";
-  const textes = b.fil.map(m => m.texte).filter(Boolean);
-  for (const t of textes) if (t.includes("\n")) c = c.split(t).join("\u0000");
-  const repete = l => /\u0000"?\s*$/.test(l) || textes.some(t => l.endsWith(t) || l.endsWith(`${t}"`));
-  const reste = c.split("\n").filter(l => l !== "Conversation:" && !repete(l)).join("\n").split("\u0000").join("\u2026").trim();
-  return reste ? `<details class="infos"><summary class="muted">Details</summary><blockquote>${esc(reste)}</blockquote></details>` : "";
+function draftDetails(b) {
+  let c = b.context || "";
+  const texts = b.thread.map(m => m.text).filter(Boolean);
+  for (const t of texts) if (t.includes("\n")) c = c.split(t).join("\u0000");
+  const repeats = l => /\u0000"?\s*$/.test(l) || texts.some(t => l.endsWith(t) || l.endsWith(`${t}"`));
+  const rest = c.split("\n").filter(l => l !== "Conversation:" && !repeats(l)).join("\n").split("\u0000").join("\u2026").trim();
+  return rest ? `<details class="details"><summary class="muted">Details</summary><blockquote>${esc(rest)}</blockquote></details>` : "";
 }
-function conversationB(b, texte, fige, modifie) {
-  const sans = b.sans_reponse && b.statut !== "a_valider";
-  const zone = `<div class="bulle nous reponse${sans ? " sans" : ""}"><label class="f"><span>${b.nature === "post" ? "Post text" : "Your reply"}${sans ? " (not sent: like only)" : b.statut === "a_valider" ? " (draft)" : ""}${modifie ? ", edited" : ""}</span><textarea data-texte rows="3" ${fige ? "readonly" : ""} aria-label="Draft text">${esc(texte)}</textarea></label></div>`;
-  if (!b.fil?.length) return (b.contexte ? `<blockquote>${esc(b.contexte)}</blockquote>` : "") + coeurB(b) + zone;
-  return `<div class="conv">${b.fil.map((m, i) => bulle(m, i === b.fil.length - 1, b)).join("")}${zone}</div>`
-    + detailsB(b);
+function conversation(b, text, frozen, edited) {
+  const noReply = b.no_reply && b.status !== "a_valider";
+  const replyBox = `<div class="bubble us reply${noReply ? " without" : ""}"><label class="f"><span>${b.kind === "post" ? "Post text" : "Your reply"}${noReply ? " (not sent: like only)" : b.status === "a_valider" ? " (draft)" : ""}${edited ? ", edited" : ""}</span><textarea data-text rows="3" ${frozen ? "readonly" : ""} aria-label="Draft text">${esc(text)}</textarea></label></div>`;
+  if (!b.thread?.length) return (b.context ? `<blockquote>${esc(b.context)}</blockquote>` : "") + heartButton(b) + replyBox;
+  return `<div class="conv">${b.thread.map((m, i) => bulle(m, i === b.thread.length - 1, b)).join("")}${replyBox}</div>`
+    + draftDetails(b);
 }
 // length counted like a sending script (a single line); over the draft's limit, Approve is refused
-const longueurB = t => t.split(/\s+/).filter(Boolean).join(" ").length;
-const trop = (t, lim) => !!lim && longueurB(t) > lim;
-const compteB = (t, lim) => lim ? `${longueurB(t)} / ${lim} characters${longueurB(t) > lim ? ", too long to approve" : ""}` : plur(t.length, "character");
+const textLength = t => t.split(/\s+/).filter(Boolean).join(" ").length;
+const tooLong = (t, lim) => !!lim && textLength(t) > lim;
+const lengthNote = (t, lim) => lim ? `${textLength(t)} / ${lim} characters${textLength(t) > lim ? ", too long to approve" : ""}` : plur(t.length, "character");
 
 // ---- History ---------------------------------------------------------------------------------------------------------
-function historique() {
-  const f = S.f, q = f.hq.trim().toLowerCase();
-  const filtre = j => (f.hst === "tous" || (f.hst === "echecs" ? ["echec", "delai", "interrompu"].includes(j.statut) : j.statut === f.hst)) && (!q || (j.nom + " " + j.resume).toLowerCase().includes(q));
-  const liste = S.etat.passages.filter(filtre);
-  let h = titre("History", "", "", "", "Every run of a Routines task: duration, cost, result and log.");
-  h += `<div class="filtres"><div class="seg" role="group">${[["tous", "All"], ["ok", "Succeeded"], ["echecs", "Failures"], ["en_cours", "Running"]].map(([v, l]) => `<button type="button" class="${f.hst === v ? "on" : ""}" data-f="hst" data-v="${v}" aria-pressed="${f.hst === v}">${l}</button>`).join("")}</div>
-    <input type="search" id="hq" placeholder="Search tasks or results…" value="${esc(f.hq)}" aria-label="Search the history" enterkeyhint="search" autocomplete="off"><span class="n" role="status" title="The latest 300 runs, plus every failure of the last 7 days">${f.hst === "tous" && !q && liste.length > 300 ? `latest 300 runs + ${plur(liste.length - 300, "older failure")}` : plur(liste.length, "run")}</span></div>`;
-  if (!liste.length) return h + `<div class="vide">${S.etat.passages.length ? "No runs match." : "No runs yet: run a task from the Schedule."}</div>`;
-  h += `<div class="lignes"><div class="ligne entete l-pass"><div>Task</div><div>Start</div><div>Duration</div><div>Cost</div><div>Status</div></div>${liste.slice(0, f.hn).map(lignePassage).join("")}</div>`;
-  if (liste.length > f.hn) h += `<div style="text-align:center;margin-top:14px"><button class="btn" data-act="plus">Show 50 more (${liste.length - f.hn} remaining)</button></div>`;
+function historyView() {
+  const f = S.f, q = f.hSearch.trim().toLowerCase();
+  const filter = j => (f.hStatus === "all" || (f.hStatus === "failures" ? ["echec", "delai", "interrompu"].includes(j.status) : j.status === f.hStatus)) && (!q || (j.name + " " + j.summary).toLowerCase().includes(q));
+  const list = S.state.runs.filter(filter);
+  let h = title("History", "", "", "", "Every run of a Routines task: duration, cost, result and log.");
+  h += `<div class="filters"><div class="seg" role="group">${[["all", "All"], ["ok", "Succeeded"], ["failures", "Failures"], ["en_cours", "Running"]].map(([v, l]) => `<button type="button" class="${f.hStatus === v ? "on" : ""}" data-f="hStatus" data-v="${v}" aria-pressed="${f.hStatus === v}">${l}</button>`).join("")}</div>
+    <input type="search" id="hSearch" placeholder="Search tasks or results…" value="${esc(f.hSearch)}" aria-label="Search the history" enterkeyhint="search" autocomplete="off"><span class="n" role="status" title="The latest 300 runs, plus every failure of the last 7 days">${f.hStatus === "all" && !q && list.length > 300 ? `latest 300 runs + ${plur(list.length - 300, "older failure")}` : plur(list.length, "run")}</span></div>`;
+  if (!list.length) return h + `<div class="empty">${S.state.runs.length ? "No runs match." : "No runs yet: run a task from the Schedule."}</div>`;
+  h += `<div class="rows"><div class="row header-row l-run"><div>Task</div><div>Start</div><div>Duration</div><div>Cost</div><div>Status</div></div>${list.slice(0, f.hCount).map(runRow).join("")}</div>`;
+  if (list.length > f.hCount) h += `<div style="text-align:center;margin-top:14px"><button class="btn" data-act="more">Show 50 more (${list.length - f.hCount} remaining)</button></div>`;
   return h;
 }
 
 // ---- One task -----------------------------------------------------------------------------------------------------------
-async function tache(id) {
-  const [d, mo] = await Promise.all([api(`/api/tache?id=${encodeURIComponent(id)}`), moteurs().catch(() => null)]);
-  const t = d.fiche, vue = S.etat.taches.find(x => x.id === id) || {};
-  const etat = d.problemes.length ? pill("bad", "Task file rejected") : vue.en_cours ? pill("run", "Running") : d.pause ? pill("idle", "Paused") : !t.actif ? pill("idle", t.attente ? "Waiting" : "Inactive") : pill("ok", "Active");
-  let h = titre(t.nom, `${etat} ${esc(t.description || "")}`,
-    `<button class="btn pri" data-act="lancer" data-id="${esc(id)}" ${indispo(bloque({...vue, problemes: d.problemes, attente: t.attente}))}>Run now</button>${t.actif ? `<button class="btn" data-act="${d.pause ? "reprendre" : "pause"}" data-id="${esc(id)}">${d.pause ? "Resume" : "Pause"}</button>` : ""}`,
-    `<a href="#schedule">Schedule</a> › ${esc(t.nom)}`);
-  if (d.problemes.length) h += `<div class="alertes"><div class="alerte grave"><div class="ic">×</div><div><b>This task file is not run by the schedule</b><div class="det">${esc(d.problemes.join(" ; "))}</div></div></div></div>`;
-  if (t.attente) h += `<div class="alertes" style="margin-top:10px"><div class="alerte attention"><div class="ic">!</div><div><b>Waiting</b><div class="det">${esc(t.attente)}</div></div></div></div>`;
-  const champ = (l, v, s = "", cls = "") => `<div class="champ ${cls}"><div class="l">${l}</div><div class="v">${v}${s ? `<small>${s}</small>` : ""}</div></div>`;
-  h += `<section><div class="grille deux">
-    ${champ("When", esc(vue.quand_texte || t.quand || "not scheduled"), esc(t.quand || ""))}
-    ${champ("Next runs", d.prochains.length && t.actif && !d.pause ? d.prochains.map(p => esc(quandDate(p))).join("<br>") : esc(d.pause ? "paused" : !t.actif ? "inactive" : "none planned"))}
-    ${champ("Engine", esc(vue.moteur_texte || libMoteur(mo, t.moteur)), t.moteur === "browser-agents" ? esc(`profile ${t.profil || "?"}${Array.isArray(t.sites) && t.sites.length ? " · " + t.sites.join(", ") : ""}`) : "")}
-    ${champ("Project", esc(t.projet || "none"), esc(t.dossier || ""))}
-    ${champ("Output", esc({resultat: "A result to read", brouillons: "Drafts to review"}[t.sortie] || t.sortie))}
-    ${champ("Telegram", esc({echec: "Only on failure", toujours: "Every run", jamais: "Never"}[t.notifier] || t.notifier), "drafts to review are always reported")}
-    ${champ("Time limit", `${esc(t.delai_max)} min`)}
-    ${champ("Task file", `<code title="edit it in the repository, then run \u201croutines.py appliquer\u201d">taches/${esc(id)}.toml</code>`, "", "large")}</div></section>`;
-  if (t.consigne) h += `<section><div class="head"><h2>Instructions</h2></div><pre class="texte">${esc(t.consigne)}</pre></section>`;
-  if (t.commande) h += `<section><div class="head"><h2>Command</h2></div><pre class="texte">${esc(Array.isArray(t.commande) ? t.commande.join(" ") : t.commande)}</pre></section>`;
-  h += `<section><div class="head"><h2>Runs<span class="compte-n">${d.passages.length}</span></h2></div>${d.passages.length ? `<div class="lignes">${d.passages.map(lignePassage).join("")}</div>` : '<div class="vide">Never run.</div>'}</section>`;
+async function taskView(id) {
+  const [d, mo] = await Promise.all([api(`/api/task?id=${encodeURIComponent(id)}`), engines().catch(() => null)]);
+  const t = d.sheet, view = S.state.tasks.find(x => x.id === id) || {};
+  const state = d.problems.length ? pill("bad", "Task file rejected") : view.running ? pill("run", "Running") : d.paused ? pill("idle", "Paused") : !t.active ? pill("idle", t.waiting ? "Waiting" : "Inactive") : pill("ok", "Active");
+  let h = title(t.name, `${state} ${esc(t.description || "")}`,
+    `<button class="btn pri" data-act="run" data-id="${esc(id)}" ${unavailable(blockedReason({...view, problems: d.problems, waiting: t.waiting}))}>Run now</button>${t.active ? `<button class="btn" data-act="${d.paused ? "resume" : "pause"}" data-id="${esc(id)}">${d.paused ? "Resume" : "Pause"}</button>` : ""}`,
+    `<a href="#schedule">Schedule</a> › ${esc(t.name)}`);
+  if (d.problems.length) h += `<div class="alerts"><div class="alert severe"><div class="ic">×</div><div><b>This task file is not run by the schedule</b><div class="det">${esc(d.problems.join(" ; "))}</div></div></div></div>`;
+  if (t.waiting) h += `<div class="alerts" style="margin-top:10px"><div class="alert attention"><div class="ic">!</div><div><b>Waiting</b><div class="det">${esc(t.waiting)}</div></div></div></div>`;
+  const field = (l, v, s = "", cls = "") => `<div class="field ${cls}"><div class="l">${l}</div><div class="v">${v}${s ? `<small>${s}</small>` : ""}</div></div>`;
+  h += `<section><div class="grid two">
+    ${field("When", esc(view.when_text || t.when || "not scheduled"), esc(t.when || ""))}
+    ${field("Next runs", d.next_runs.length && t.active && !d.paused ? d.next_runs.map(p => esc(dateText(p))).join("<br>") : esc(d.paused ? "paused" : !t.active ? "inactive" : "none planned"))}
+    ${field("Engine", esc(view.engine_text || engineLabel(mo, t.engine)), t.engine === "browser-agents" ? esc(`profile ${t.profile || "?"}${Array.isArray(t.sites) && t.sites.length ? " · " + t.sites.join(", ") : ""}`) : "")}
+    ${field("Project", esc(t.project || "none"), esc(t.dossier || ""))}
+    ${field("Output", esc({resultat: "A result to read", brouillons: "Drafts to review"}[t.output] || t.output))}
+    ${field("Telegram", esc({echec: "Only on failure", toujours: "Every run", jamais: "Never"}[t.notify] || t.notify), "drafts to review are always reported")}
+    ${field("Time limit", `${esc(t.time_limit)} min`)}
+    ${field("Task file", `<code title="edit it in the repository, then run \u201croutines apply\u201d">tasks/${esc(id)}.toml</code>`, "", "wide")}</div></section>`;
+  if (t.instructions) h += `<section><div class="head"><h2>Instructions</h2></div><pre class="text">${esc(t.instructions)}</pre></section>`;
+  if (t.command) h += `<section><div class="head"><h2>Command</h2></div><pre class="text">${esc(Array.isArray(t.command) ? t.command.join(" ") : t.command)}</pre></section>`;
+  h += `<section><div class="head"><h2>Runs<span class="count-n">${d.runs.length}</span></h2></div>${d.runs.length ? `<div class="rows">${d.runs.map(runRow).join("")}</div>` : '<div class="empty">Never run.</div>'}</section>`;
   return h;
 }
 
 // ---- One run ----------------------------------------------------------------------------------------------------------
-async function passageVue(id, p) {
-  const j = await api(`/api/passage?tache=${encodeURIComponent(id)}&p=${encodeURIComponent(p)}`);
-  let h = titre(j.nom, `${statutJ(j)} ${quandDate(j.debut)} · ${j.statut === "en_cours" ? `for ${duree(Math.round(Date.now() / 1000 - j.debut))}` : duree(j.duree)}${j.cout == null ? "" : ` · ${cout(j, true)}`}`,
-    `<button class="btn" data-act="lancer" data-id="${esc(id)}" ${indispo(j.statut === "en_cours" ? "Already running" : "")}>Run again</button><a class="btn ghost" href="#task/${esc(id)}">The task</a>`,
-    `<a href="#history">History</a> › <a href="#task/${esc(id)}">${esc(j.nom)}</a> › ${esc(quandDate(j.debut))}`);
-  if (fixe(j)) h += `<div class="alertes"><div class="alerte ok"><div class="ic">✓</div><div><b>${esc(texteFixe(j))}</b><div class="det">This run ${esc((STATUTS[j.statut] || [, j.statut])[1].toLowerCase())}: ${esc(j.explication || j.resume || "see the log")}</div></div><div class="cs"><a class="btn" href="#run/${esc(j.tache)}/${esc(j.regle_par.passage)}">View the run that worked</a></div></div></div>`;
-  else if (j.resume && j.statut !== "ok") h += `<div class="alertes"><div class="alerte ${j.statut === "en_cours" || j.statut === "limite" ? "info" : "grave"}"><div class="ic">${j.statut === "en_cours" ? "…" : j.statut === "limite" ? "i" : "×"}</div><div><b>${esc((STATUTS[j.statut] || [, j.statut])[1])}</b><div class="det">${esc(j.explication || j.resume)}</div></div></div></div>`;
-  if (lienExterne(j.lien)) h += `<p><a href="${esc(j.lien)}" target="_blank" rel="noopener">Open the task in browser-agents ↗</a></p>`;
-  h += `<section><div class="head"><h2>Result</h2></div>${j.resultat ? `<div class="md">${md(j.resultat)}</div>` : `<div class="vide">${j.statut === "en_cours" ? "No result yet." : "No result written."}</div>`}</section>`;
-  if (j.brouillons?.length) h += `<section><div class="head"><h2>Drafts<span class="compte-n">${j.brouillons.length}</span></h2></div><div class="brouillons">${j.brouillons.map(b => carteBrouillon({...b, tache: id, passage: p, nom: j.nom})).join("")}</div></section>`;
-  h += `<section><details class="pli" ${j.statut !== "ok" ? "open" : ""}><summary>Run log${j.journal_coupe ? " (last part only)" : ""}</summary><pre class="texte">${esc(j.journal || "empty")}</pre></details></section>`;
+async function runView(id, p) {
+  const j = await api(`/api/run?task=${encodeURIComponent(id)}&run=${encodeURIComponent(p)}`);
+  let h = title(j.name, `${runStatus(j)} ${dateText(j.started)} · ${j.status === "en_cours" ? `for ${duration(Math.round(Date.now() / 1000 - j.started))}` : duration(j.duration)}${j.cost == null ? "" : ` · ${cost(j, true)}`}`,
+    `<button class="btn" data-act="run" data-id="${esc(id)}" ${unavailable(j.status === "en_cours" ? "Already running" : "")}>Run again</button><a class="btn ghost" href="#task/${esc(id)}">The task</a>`,
+    `<a href="#history">History</a> › <a href="#task/${esc(id)}">${esc(j.name)}</a> › ${esc(dateText(j.started))}`);
+  if (fixed(j)) h += `<div class="alerts"><div class="alert ok"><div class="ic">✓</div><div><b>${esc(fixedText(j))}</b><div class="det">This run ${esc((STATUSES[j.status] || [, j.status])[1].toLowerCase())}: ${esc(j.explanation || j.summary || "see the log")}</div></div><div class="cs"><a class="btn" href="#run/${esc(j.task)}/${esc(j.settled_by.run)}">View the run that worked</a></div></div></div>`;
+  else if (j.summary && j.status !== "ok") h += `<div class="alerts"><div class="alert ${j.status === "en_cours" || j.status === "limite" ? "info" : "severe"}"><div class="ic">${j.status === "en_cours" ? "…" : j.status === "limite" ? "i" : "×"}</div><div><b>${esc((STATUSES[j.status] || [, j.status])[1])}</b><div class="det">${esc(j.explanation || j.summary)}</div></div></div></div>`;
+  if (externalLink(j.link)) h += `<p><a href="${esc(j.link)}" target="_blank" rel="noopener">Open the task in browser-agents ↗</a></p>`;
+  h += `<section><div class="head"><h2>Result</h2></div>${j.result ? `<div class="md">${md(j.result)}</div>` : `<div class="empty">${j.status === "en_cours" ? "No result yet." : "No result written."}</div>`}</section>`;
+  if (j.drafts?.length) h += `<section><div class="head"><h2>Drafts<span class="count-n">${j.drafts.length}</span></h2></div><div class="drafts">${j.drafts.map(b => draftCard({...b, task: id, run: p, task_name: j.name})).join("")}</div></section>`;
+  h += `<section><details class="fold" ${j.status !== "ok" ? "open" : ""}><summary>Run log${j.log_cut ? " (last part only)" : ""}</summary><pre class="text">${esc(j.log || "empty")}</pre></details></section>`;
   return h;
 }
 
 // ---- Settings ------------------------------------------------------------------------------------------------------------
-async function reglages() {
-  const mo = await moteurs(), r = mo.reglages;
-  let h = titre("Settings", "", "", "", "The AI engines used by the routines: your Claude subscription or the local model first, OpenRouter as a last resort.");
-  h += `<section><div class="grille">
-    <div class="champ" title="A short answer, no tools."><div class="l">Read \u201cNew task\u201d sentences with</div><button class="btn choix" aria-haspopup="menu" aria-expanded="false" data-menu="lecture">${esc(libMoteur(mo, r.lecture))}</button></div>
-    <div class="champ" title="Can be changed task by task."><div class="l">Engine for new tasks (when the sentence names none)</div><button class="btn choix" aria-haspopup="menu" aria-expanded="false" data-menu="moteur_defaut">${esc(libMoteur(mo, r.moteur_defaut || "agy-carbon"))}</button></div>
-    <div class="champ" title="Failures and drafts to review; \u201cevery run\u201d is set per task."><div class="l">Notifications</div><div class="v">${S.etat.telegram ? "Telegram" : "Not connected"}</div></div>
-    <div class="champ"><div class="l">Local models</div><div class="v">${mo.moteurs.filter(m => m.famille === "local").map(m => `<span title="${esc(m.libelle)}">${esc(m.libelle.replace(/ \(local\)$/, "").split(/[(,:]/)[0].trim())}</span> <span class="muted">(${m.charge ? "loaded" : "loaded on demand"})</span>`).join("<br>") || "llama-swap is not responding"}<small>${esc(r.local_url)}</small></div></div></div></section>`;
-  const liens = S.etat.liens || [];
-  if (liens.length) h += `<section class="hors-hub"><div class="head"><h2>Other tools</h2></div><div class="lignes">${liens.map(l => `<a class="ligne l-outil" href="${esc(l.url)}" target="_blank" rel="noopener"><div class="nom">${esc(l.nom)}</div><div class="cel">${esc(l.detail || "")}</div><div></div><div></div><div>↗</div></a>`).join("")}</div></section>`;
+async function settings() {
+  const mo = await engines(), r = mo.settings;
+  let h = title("Settings", "", "", "", "The AI engines used by the routines, from your configuration.");
+  h += `<section><div class="grid">
+    <div class="field" title="A short answer, no tools."><div class="l">Read \u201cNew task\u201d sentences with</div><button class="btn choice" aria-haspopup="menu" aria-expanded="false" data-menu="reading_engine">${esc(engineLabel(mo, r.reading_engine))}</button></div>
+    <div class="field" title="Can be changed task by task."><div class="l">Engine for new tasks (when the sentence names none)</div><button class="btn choice" aria-haspopup="menu" aria-expanded="false" data-menu="default_engine">${esc(engineLabel(mo, r.default_engine) || "Not set")}</button></div>
+    <div class="field" title="Failures and drafts to review; \u201cevery run\u201d is set per task."><div class="l">Notifications</div><div class="v">${S.state.telegram ? "Telegram" : "Not connected"}</div></div>
+    <div class="field"><div class="l">Local models</div><div class="v">${mo.engines.filter(m => m.family === "local").map(m => `<span title="${esc(m.label)}">${esc(m.label.replace(/ \(local\)$/, "").split(/[(,:]/)[0].trim())}</span> <span class="muted">(${m.loaded ? "loaded" : "loaded on demand"})</span>`).join("<br>") || "llama-swap is not responding"}<small>${esc(r.local_url)}</small></div></div></div></section>`;
+  const links = S.state.links || [];
+  if (links.length) h += `<section class="outside-hub"><div class="head"><h2>Other tools</h2></div><div class="rows">${links.map(l => `<a class="row l-tool" href="${esc(l.url)}" target="_blank" rel="noopener"><div class="name">${esc(l.name)}</div><div class="cell">${esc(l.detail || "")}</div><div></div><div></div><div>↗</div></a>`).join("")}</div></section>`;
   return h;
 }
 
 // ---- new task --------------------------------------------------------------------------------------------------------
-async function nouvelle(phraseInitiale = "") {
-  const dlg = $("#dlg"), mo = await moteurs().catch(() => null);
-  S.retourFocus = document.activeElement;
-  dlg.innerHTML = `<form class="dlg" method="dialog" id="f-phrase"><div class="haut"><h2 id="dlg-titre">New task</h2><button class="btn ghost" type="button" data-fermer aria-label="Close">✕</button></div>
-    <label class="f"><span>Describe the task in one sentence</span><textarea id="phrase" rows="4" maxlength="4000" aria-describedby="phrase-err" placeholder="E.g. every Monday at 10:30, summarise the channel stats collected in the morning and notify me on Telegram">${esc(phraseInitiale)}</textarea></label>
-    <div class="erreur" id="phrase-err" role="alert"></div>
-    <div class="aide">Read by ${esc(mo ? libMoteur(mo, mo.reglages.lecture) : "the engine chosen in Settings")}: nothing is created until you click \u201cCreate\u201d.</div>
-    <div class="bas"><button class="btn ghost" type="button" data-main>Fill in manually</button><button class="btn" type="button" data-fermer>Cancel</button><button class="btn pri" type="submit" id="comprendre">Continue</button></div></form>`;
+async function newTask(firstSentence = "") {
+  const dlg = $("#dlg"), mo = await engines().catch(() => null);
+  S.returnFocus = document.activeElement;
+  dlg.innerHTML = `<form class="dlg" method="dialog" id="f-sentence"><div class="top"><h2 id="dlg-title">New task</h2><button class="btn ghost" type="button" data-close aria-label="Close">✕</button></div>
+    <label class="f"><span>Describe the task in one sentence</span><textarea id="sentence" rows="4" maxlength="4000" aria-describedby="sentence-err" placeholder="E.g. every Monday at 10:30, summarise the channel stats collected in the morning and notify me on Telegram">${esc(firstSentence)}</textarea></label>
+    <div class="error" id="sentence-err" role="alert"></div>
+    <div class="help">Read by ${esc(mo ? engineLabel(mo, mo.settings.reading_engine) : "the engine chosen in Settings")}: nothing is created until you click \u201cCreate\u201d.</div>
+    <div class="foot"><button class="btn ghost" type="button" data-main>Fill in manually</button><button class="btn" type="button" data-close>Cancel</button><button class="btn pri" type="submit" id="understand">Continue</button></div></form>`;
   dlg.showModal();
-  $("#phrase").focus();
-  $("#f-phrase").addEventListener("submit", async e => {
+  $("#sentence").focus();
+  $("#f-sentence").addEventListener("submit", async e => {
     e.preventDefault();
-    const ph = $("#phrase").value.trim(), b = $("#comprendre"), err = $("#phrase-err");
-    if (!ph) { err.textContent = "Describe the task first."; $("#phrase").setAttribute("aria-invalid", "true"); return; }
-    b.disabled = true; b.innerHTML = '<span class="rond"></span> Reading…'; err.textContent = "";
-    try { const r = await api("/api/phrase", {phrase: ph}); formulaire(r.fiche, r.avertissements, ph, r); }
+    const sentenceText = $("#sentence").value.trim(), b = $("#understand"), err = $("#sentence-err");
+    if (!sentenceText) { err.textContent = "Describe the task first."; $("#sentence").setAttribute("aria-invalid", "true"); return; }
+    b.disabled = true; b.innerHTML = '<span class="spinner"></span> Reading…'; err.textContent = "";
+    try { const r = await api("/api/sentence", {sentence: sentenceText}); sheetForm(r.sheet, r.warnings, sentenceText, r); }
     catch (x) { err.textContent = x.message; b.disabled = false; b.textContent = "Continue"; }
   });
   $("[data-main]", dlg).addEventListener("click", async () => {
-    const m = await moteurs().catch(() => ({reglages: {}}));
-    formulaire({nom: "", quand: "", moteur: m.reglages.moteur_defaut || "agy-carbon", consigne: "", sortie: "resultat", notifier: "echec", delai_max: 30}, [], $("#phrase").value);
+    const m = await engines().catch(() => ({settings: {}}));
+    sheetForm({name: "", when: "", engine: m.settings.default_engine || "", instructions: "", output: "resultat", notify: "echec", time_limit: 30}, [], $("#sentence").value);
   });
 }
-async function formulaire(fiche, avert, ph, lu) {
-  const dlg = $("#dlg"), mo = await moteurs();
-  const F = {...fiche};
-  const seg = (cle, opts) => `<div class="seg" role="group">${opts.map(([v, l]) => `<button type="button" class="${F[cle] === v ? "on" : ""}" data-seg="${cle}" data-v="${v}" aria-pressed="${F[cle] === v}">${l}</button>`).join("")}</div>`;
-  const rendre = () => {
-    const agents = F.moteur === "browser-agents";
-    dlg.innerHTML = `<form class="dlg" method="dialog" id="f-fiche"><div class="haut"><h2 id="dlg-titre">Check the task</h2><button class="btn ghost" type="button" data-fermer aria-label="Close">✕</button></div>
-      ${lu ? `<div class="aide">Read by ${esc(lu.lu_par)} in ${(lu.ms / 1000).toFixed(1)} s. Fix anything that looks wrong.</div>` : ""}
-      ${avert.length ? `<div class="avert">${avert.map(a => `<div>${esc(a)}</div>`).join("")}</div>` : ""}
+async function sheetForm(sheet, warnings, sentenceText, readInfo) {
+  const dlg = $("#dlg"), mo = await engines();
+  const F = {...sheet};
+  const seg = (key, opts) => `<div class="seg" role="group">${opts.map(([v, l]) => `<button type="button" class="${F[key] === v ? "on" : ""}" data-seg="${key}" data-v="${v}" aria-pressed="${F[key] === v}">${l}</button>`).join("")}</div>`;
+  const render = () => {
+    const agents = F.engine === "browser-agents";
+    dlg.innerHTML = `<form class="dlg" method="dialog" id="f-sheet"><div class="top"><h2 id="dlg-title">Check the task</h2><button class="btn ghost" type="button" data-close aria-label="Close">✕</button></div>
+      ${readInfo ? `<div class="help">Read by ${esc(readInfo.read_by)} in ${(readInfo.ms / 1000).toFixed(1)} s. Fix anything that looks wrong.</div>` : ""}
+      ${warnings.length ? `<div class="warnings">${warnings.map(a => `<div>${esc(a)}</div>`).join("")}</div>` : ""}
       <div class="form">
-        <label class="f"><span>Name</span><input type="text" id="c-nom" value="${esc(F.nom)}" maxlength="80" required autocomplete="off"></label>
-        <label class="f"><span>When</span><input type="text" id="c-quand" value="${esc(F.quand)}" placeholder="Mon *-*-* 10:30 (Monday 10:30)" aria-describedby="c-quand-txt" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><small class="aide" id="c-quand-txt" role="status"></small></label>
-        <div class="f"><span class="muted" style="font-size:13px;font-weight:500">Engine</span><button class="btn choix" aria-haspopup="menu" aria-expanded="false" type="button" data-menu="f-moteur">${esc(libMoteur(mo, F.moteur))}</button></div>
-        <div class="f"><span class="muted" style="font-size:13px;font-weight:500">Project</span><button class="btn choix" aria-haspopup="menu" aria-expanded="false" type="button" data-menu="f-projet">${esc(F.projet || "None")}</button></div>
-        ${agents ? `<div class="f"><span class="muted" style="font-size:13px;font-weight:500">browser-agents profile</span><button class="btn choix" aria-haspopup="menu" aria-expanded="false" type="button" data-menu="f-profil">${esc(F.profil || "Choose a profile")}</button></div>
+        <label class="f"><span>Name</span><input type="text" id="c-name" value="${esc(F.name)}" maxlength="80" required autocomplete="off"></label>
+        <label class="f"><span>When</span><input type="text" id="c-when" value="${esc(F.when)}" placeholder="Mon *-*-* 10:30 (Monday 10:30)" aria-describedby="c-when-txt" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><small class="help" id="c-when-txt" role="status"></small></label>
+        <div class="f"><span class="muted" style="font-size:13px;font-weight:500">Engine</span><button class="btn choice" aria-haspopup="menu" aria-expanded="false" type="button" data-menu="f-engine">${esc(engineLabel(mo, F.engine))}</button></div>
+        <div class="f"><span class="muted" style="font-size:13px;font-weight:500">Project</span><button class="btn choice" aria-haspopup="menu" aria-expanded="false" type="button" data-menu="f-project">${esc(F.project || "None")}</button></div>
+        ${agents ? `<div class="f"><span class="muted" style="font-size:13px;font-weight:500">browser-agents profile</span><button class="btn choice" aria-haspopup="menu" aria-expanded="false" type="button" data-menu="f-profile">${esc(F.profile || "Choose a profile")}</button></div>
           <label class="f"><span>Allowed sites (optional)</span><input type="text" id="c-sites" value="${esc((F.sites || []).join(", "))}" placeholder="tiktok.com, youtube.com" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label>` : ""}
-        <label class="f large"><span>Instructions</span><textarea id="c-consigne" rows="5">${esc(F.consigne)}</textarea></label>
-        <div class="f large"><span class="muted" style="font-size:13px;font-weight:500">What the task produces</span>${seg("sortie", [["resultat", "A result to read"], ["brouillons", "Drafts to review"]])}</div>
-        <div class="f large"><span class="muted" style="font-size:13px;font-weight:500">Notify me on Telegram</span>${seg("notifier", [["echec", "On failure"], ["toujours", "Every run"], ["jamais", "Never"]])}</div>
-        <label class="f"><span>Time limit (minutes)</span><input type="number" id="c-delai" min="1" max="600" inputmode="numeric" value="${esc(F.delai_max || 30)}"></label>
+        <label class="f wide"><span>Instructions</span><textarea id="c-instructions" rows="5">${esc(F.instructions)}</textarea></label>
+        <div class="f wide"><span class="muted" style="font-size:13px;font-weight:500">What the task produces</span>${seg("output", [["resultat", "A result to read"], ["brouillons", "Drafts to review"]])}</div>
+        <div class="f wide"><span class="muted" style="font-size:13px;font-weight:500">Notify me on Telegram</span>${seg("notify", [["echec", "On failure"], ["toujours", "Every run"], ["jamais", "Never"]])}</div>
+        <label class="f"><span>Time limit (minutes)</span><input type="number" id="c-limit" min="1" max="600" inputmode="numeric" value="${esc(F.time_limit || 30)}"></label>
       </div>
-      <div class="erreur" id="fiche-err" role="alert"></div>
-      <div class="bas">${ph ? '<button class="btn ghost" type="button" data-corriger>Edit the sentence</button>' : ""}<button class="btn" type="button" data-fermer>Cancel</button><button class="btn pri" type="submit" id="creer">Create</button></div></form>`;
-    const q = $("#c-quand"), txt = $("#c-quand-txt");
-    const lireQuand = async () => {
+      <div class="error" id="sheet-err" role="alert"></div>
+      <div class="foot">${sentenceText ? '<button class="btn ghost" type="button" data-edit-sentence>Edit the sentence</button>' : ""}<button class="btn" type="button" data-close>Cancel</button><button class="btn pri" type="submit" id="create">Create</button></div></form>`;
+    const q = $("#c-when"), txt = $("#c-when-txt");
+    const readWhen = async () => {
       if (!q.value.trim()) { txt.textContent = "E.g. Mon *-*-* 10:30 (Monday 10:30), *-*-* 08:00 (every day at 08:00)"; return; }
-      try { const r = await api(`/api/quand?q=${encodeURIComponent(q.value)}`); txt.textContent = `${r.texte} · next: ${r.prochains.map(p => quandDate(p)).join(", ")}`; q.removeAttribute("aria-invalid"); }
+      try { const r = await api(`/api/when?q=${encodeURIComponent(q.value)}`); txt.textContent = `${r.text} · next: ${r.next_runs.map(p => dateText(p)).join(", ")}`; q.removeAttribute("aria-invalid"); }
       catch (e) { txt.textContent = e.message; q.setAttribute("aria-invalid", "true"); }
     };
-    q.addEventListener("input", () => { clearTimeout(lireQuand.t); lireQuand.t = setTimeout(lireQuand, 350); });
-    lireQuand();
-    const garder = () => {
-      F.nom = $("#c-nom").value; F.quand = q.value; F.consigne = $("#c-consigne").value; F.delai_max = parseInt($("#c-delai").value, 10) || 30;
+    q.addEventListener("input", () => { clearTimeout(readWhen.t); readWhen.t = setTimeout(readWhen, 350); });
+    readWhen();
+    const keep = () => {
+      F.name = $("#c-name").value; F.when = q.value; F.instructions = $("#c-instructions").value; F.time_limit = parseInt($("#c-limit").value, 10) || 30;
       if ($("#c-sites")) F.sites = $("#c-sites").value.split(/[\s,]+/).filter(Boolean);
     };
-    $$("[data-seg]", dlg).forEach(b => b.addEventListener("click", () => { garder(); F[b.dataset.seg] = b.dataset.v; rendre(); }));
-    $("[data-menu=f-moteur]", dlg).addEventListener("click", e => menu(e.currentTarget, itemsMoteurs(mo, true), v => { garder(); F.moteur = v; rendre(); $("[data-menu=f-moteur]", dlg).focus(); }, {valeur: F.moteur}));
-    $("[data-menu=f-projet]", dlg).addEventListener("click", e => menu(e.currentTarget, [{value: "", label: "None"}, ...mo.projets.map(p => ({value: p, label: p, groupe: p.split("/")[0]}))], v => { garder(); F.projet = v; rendre(); $("[data-menu=f-projet]", dlg).focus(); }, {filtre: true, valeur: F.projet || ""}));
-    $("[data-menu=f-profil]", dlg)?.addEventListener("click", e => menu(e.currentTarget, mo.profils.map(p => ({value: p, label: p})), v => { garder(); F.profil = v; rendre(); $("[data-menu=f-profil]", dlg).focus(); }, {filtre: mo.profils.length > 8, valeur: F.profil}));
-    $("[data-corriger]", dlg)?.addEventListener("click", () => nouvelle(ph));
-    $("#f-fiche").addEventListener("submit", async e => {
-      e.preventDefault(); garder();
-      const b = $("#creer"), err = $("#fiche-err");
-      b.disabled = true; b.innerHTML = '<span class="rond"></span> Creating…'; err.textContent = "";
-      const envoi = {nom: F.nom, quand: F.quand, moteur: F.moteur, consigne: F.consigne, projet: F.projet || "", sortie: F.sortie, notifier: F.notifier, delai_max: F.delai_max};
-      if (F.moteur === "browser-agents") { envoi.profil = F.profil || ""; envoi.sites = F.sites || []; }
+    $$("[data-seg]", dlg).forEach(b => b.addEventListener("click", () => { keep(); F[b.dataset.seg] = b.dataset.v; render(); }));
+    $("[data-menu=f-engine]", dlg).addEventListener("click", e => menu(e.currentTarget, engineItems(mo, true), v => { keep(); F.engine = v; render(); $("[data-menu=f-engine]", dlg).focus(); }, {value: F.engine}));
+    $("[data-menu=f-project]", dlg).addEventListener("click", e => menu(e.currentTarget, [{value: "", label: "None"}, ...mo.projects.map(p => ({value: p, label: p, group: p.split("/")[0]}))], v => { keep(); F.project = v; render(); $("[data-menu=f-project]", dlg).focus(); }, {filter: true, value: F.project || ""}));
+    $("[data-menu=f-profile]", dlg)?.addEventListener("click", e => menu(e.currentTarget, mo.profiles.map(p => ({value: p, label: p})), v => { keep(); F.profile = v; render(); $("[data-menu=f-profile]", dlg).focus(); }, {filter: mo.profiles.length > 8, value: F.profile}));
+    $("[data-edit-sentence]", dlg)?.addEventListener("click", () => newTask(sentenceText));
+    $("#f-sheet").addEventListener("submit", async e => {
+      e.preventDefault(); keep();
+      const b = $("#create"), err = $("#sheet-err");
+      b.disabled = true; b.innerHTML = '<span class="spinner"></span> Creating…'; err.textContent = "";
+      const payload = {name: F.name, when: F.when, engine: F.engine, instructions: F.instructions, project: F.project || "", output: F.output, notify: F.notify, time_limit: F.time_limit};
+      if (F.engine === "browser-agents") { payload.profile = F.profile || ""; payload.sites = F.sites || []; }
       try {
-        const r = await api("/api/creer", {fiche: envoi});
-        dlg.close(); toast(`Task \u201c${F.nom}\u201d created and scheduled`);
-        await charger(true); location.hash = `#task/${r.id}`; router();
+        const r = await api("/api/create", {sheet: payload});
+        dlg.close(); toast(`Task \u201c${F.name}\u201d created and scheduled`);
+        await load(true); location.hash = `#task/${r.id}`; router();
       } catch (x) { err.textContent = x.message; b.disabled = false; b.textContent = "Create"; }
     });
   };
-  rendre();
-  if (!tactile()) $("#c-nom").focus(); else $("[data-fermer]", dlg)?.focus({preventScroll: true});
+  render();
+  if (!isTouch()) $("#c-name").focus(); else $("[data-close]", dlg)?.focus({preventScroll: true});
 }
 
 // ---- actions -----------------------------------------------------------------------------------------------------------
-function brancher(vue) {
-  $$("[data-href]", vue).forEach(el => el.addEventListener("click", e => { if (!e.target.closest("button,a")) location.hash = el.dataset.href; }));
-  $$("[data-f]", vue).forEach(b => b.addEventListener("click", () => { S.f[b.dataset.f] = b.dataset.v; Promise.resolve(router()).then(() => $$("[data-f]").find(x => x.dataset.f === b.dataset.f && x.dataset.v === b.dataset.v)?.focus()); }));
-  $$(".bulle .txt.replie", vue).forEach(t => { const ouvrir = () => { t.classList.toggle("ouvert"); t.setAttribute("aria-expanded", t.classList.contains("ouvert")); };
-    t.addEventListener("click", ouvrir); t.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ouvrir(); } }); });
-  $$("[data-raz-b]", vue).forEach(b => b.addEventListener("click", () => {
-    const k = b.dataset.razB;
-    for (const c of k === "tout" ? ["bq", ...BRIQUES_B.map(br => br.k)] : [k]) S.f[c] = "";
-    router().then(() => $("[data-f=bpr]")?.focus());
+function wire(view) {
+  $$("[data-href]", view).forEach(el => el.addEventListener("click", e => { if (!e.target.closest("button,a")) location.hash = el.dataset.href; }));
+  $$("[data-f]", view).forEach(b => b.addEventListener("click", () => { S.f[b.dataset.f] = b.dataset.v; Promise.resolve(router()).then(() => $$("[data-f]").find(x => x.dataset.f === b.dataset.f && x.dataset.v === b.dataset.v)?.focus()); }));
+  $$(".bubble .txt.replie", view).forEach(t => { const toggleOpen = () => { t.classList.toggle("opened"); t.setAttribute("aria-expanded", t.classList.contains("opened")); };
+    t.addEventListener("click", toggleOpen); t.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleOpen(); } }); });
+  $$("[data-clear-b]", view).forEach(b => b.addEventListener("click", () => {
+    const k = b.dataset.clearB;
+    for (const c of k === "all" ? ["dSearch", ...DRAFT_FILTERS.map(br => br.k)] : [k]) S.f[c] = "";
+    router().then(() => $("[data-f=dProject]")?.focus());
   }));
-  $$("[data-brique]", vue).forEach(b => b.addEventListener("click", () => {
-    const k = b.dataset.brique, br = BRIQUES_B.find(x => x.k === k);
-    menu(b, br ? itemsB(br) : Object.entries(TRIS_B).map(([value, label]) => ({value, label})),
-      v => { S.f[k] = v; router().then(() => $(`[data-brique=${k}]`)?.focus()); }, {valeur: S.f[k], filtre: !!br && choixB(br).length > 10});
+  $$("[data-brick]", view).forEach(b => b.addEventListener("click", () => {
+    const k = b.dataset.brick, br = DRAFT_FILTERS.find(x => x.k === k);
+    menu(b, br ? brickItems(br) : Object.entries(DRAFT_SORTS).map(([value, label]) => ({value, label})),
+      v => { S.f[k] = v; router().then(() => $(`[data-brick=${k}]`)?.focus()); }, {value: S.f[k], filter: !!br && filterChoices(br).length > 10});
   }));
-  $$("[data-filtre-echecs]", vue).forEach(a => a.addEventListener("click", () => { S.f.hst = "echecs"; }));
-  $$("[data-raz]", vue).forEach(b => b.addEventListener("click", () => {
-    const k = b.dataset.raz;
-    if (k === "tout") Object.assign(S.f, {src: "toutes", etat: "toutes", ia: "toutes", q: ""}); else S.f[k] = k === "q" ? "" : "toutes";
+  $$("[data-failures]", view).forEach(a => a.addEventListener("click", () => { S.f.hStatus = "failures"; }));
+  $$("[data-clear]", view).forEach(b => b.addEventListener("click", () => {
+    const k = b.dataset.clear;
+    if (k === "all") Object.assign(S.f, {src: "all", state: "all", ai: "all", q: ""}); else S.f[k] = k === "q" ? "" : "all";
     router();
   }));
-  for (const [id, cle] of [["q", "q"], ["hq", "hq"], ["bq", "bq"]]) {
-    const c = $("#" + id, vue);
-    if (c) c.addEventListener("input", () => { clearTimeout(c.t); c.t = setTimeout(() => { S.f[cle] = c.value; const pos = c.selectionStart; router().then(() => { const n = $("#" + id); n?.focus(); n?.setSelectionRange(pos, pos); }); }, 200); });
+  for (const [id, key] of [["q", "q"], ["hSearch", "hSearch"], ["dSearch", "dSearch"]]) {
+    const c = $("#" + id, view);
+    if (c) c.addEventListener("input", () => { clearTimeout(c.t); c.t = setTimeout(() => { S.f[key] = c.value; const pos = c.selectionStart; router().then(() => { const n = $("#" + id); n?.focus(); n?.setSelectionRange(pos, pos); }); }, 200); });
   }
-  $$("[data-menu=lecture],[data-menu=moteur_defaut]", vue).forEach(b => b.addEventListener("click", async () => {
-    const mo = await moteurs(), k = b.dataset.menu;
-    menu(b, itemsMoteurs(mo, false), async v => {
-      try { await api("/api/reglages", {[k]: v}); S.moteurs = null; toast("Setting saved"); router(); } catch (e) { toast(e.message, true); }
-    }, {valeur: mo.reglages[k]});
+  $$("[data-menu=reading_engine],[data-menu=default_engine]", view).forEach(b => b.addEventListener("click", async () => {
+    const mo = await engines(), k = b.dataset.menu;
+    menu(b, engineItems(mo, false), async v => {
+      try { await api("/api/settings", {[k]: v}); S.engines = null; toast("Setting saved"); router(); } catch (e) { toast(e.message, true); }
+    }, {value: mo.settings[k]});
   }));
-  $$("textarea[data-texte]", vue).forEach(t => {
+  $$("textarea[data-text]", view).forEach(t => {
     const auto = () => { t.style.height = "auto"; t.style.height = Math.min(420, t.scrollHeight + 2) + "px"; };
     auto();
-    t.addEventListener("input", () => { auto(); const a = t.closest("[data-cle]"); S.edits[a.dataset.cle] = t.value; const i = $(".info", a), lim = +i.dataset.limite || 0; i.textContent = compteB(t.value, lim); i.classList.toggle("trop", trop(t.value, lim)); });
+    t.addEventListener("input", () => { auto(); const a = t.closest("[data-key]"); S.edits[a.dataset.key] = t.value; const i = $(".info", a), lim = +i.dataset.limit || 0; i.textContent = lengthNote(t.value, lim); i.classList.toggle("over", tooLong(t.value, lim)); });
   });
 }
 document.addEventListener("click", async e => {
-  const voir = e.target.closest("[data-voir]");
-  if (voir) return visionneuse(voir);
-  const b = e.target.closest("[data-act],[data-b],[data-fermer]");
+  const show = e.target.closest("[data-view]");
+  if (show) return viewer(show);
+  const b = e.target.closest("[data-act],[data-b],[data-close]");
   if (!b) return;
-  if (b.matches("[data-fermer]")) { $("#dlg").close(); return; }
-  if (b.getAttribute("aria-disabled") === "true") { toast(b.dataset.raison || "Unavailable right now"); return; }
-  if (b.dataset.b) return actionBrouillon(b);
+  if (b.matches("[data-close]")) { $("#dlg").close(); return; }
+  if (b.getAttribute("aria-disabled") === "true") { toast(b.dataset.reason || "Unavailable right now"); return; }
+  if (b.dataset.b) return draftAction(b);
   const act = b.dataset.act, id = b.dataset.id;
-  if (act === "recharger" || act === "actualiser") { b.disabled = true; await charger(true); router(); return; }
-  if (act === "nouvelle") return nouvelle();
-  if (act === "plus") { S.f.hn += 50; return router(); }
-  if (act === "journal") {
-    const dlg = $("#dlg"); S.retourFocus = b;
-    dlg.innerHTML = `<div class="dlg"><div class="haut"><h2 id="dlg-titre">${esc(b.dataset.nom)}</h2><button class="btn ghost" data-fermer aria-label="Close">✕</button></div><div class="aide">${esc(b.dataset.unite)} · last 300 lines${b.dataset.commande ? `<br>Command: <code>${esc(b.dataset.commande)}</code>` : ""}</div><pre class="texte">Loading…</pre></div>`;
+  if (act === "reload" || act === "refresh") { b.disabled = true; await load(true); router(); return; }
+  if (act === "new-task") return newTask();
+  if (act === "more") { S.f.hCount += 50; return router(); }
+  if (act === "log") {
+    const dlg = $("#dlg"); S.returnFocus = b;
+    dlg.innerHTML = `<div class="dlg"><div class="top"><h2 id="dlg-title">${esc(b.dataset.name)}</h2><button class="btn ghost" data-close aria-label="Close">✕</button></div><div class="help">${esc(b.dataset.unit)} · last 300 lines${b.dataset.command ? `<br>Command: <code>${esc(b.dataset.command)}</code>` : ""}</div><pre class="text">Loading…</pre></div>`;
     dlg.showModal();
-    try { $("pre", dlg).textContent = (await api(`/api/journal?unite=${encodeURIComponent(b.dataset.unite)}`)).journal; } catch (x) { $("pre", dlg).textContent = x.message; }
+    try { $("pre", dlg).textContent = (await api(`/api/log?unit=${encodeURIComponent(b.dataset.unit)}`)).log; } catch (x) { $("pre", dlg).textContent = x.message; }
     return;
   }
-  if (act === "lancer" && tactile() && b.dataset.confirme !== "1") {
+  if (act === "run" && isTouch() && b.dataset.confirm !== "1") {
     // on touch, "Run" starts a real agent: a second tap confirms (a sliding finger starts nothing)
-    const nom = b.getAttribute("aria-label");
-    b.dataset.libelle = b.innerHTML; b.dataset.confirme = "1"; b.dataset.depuis = Date.now(); b.classList.add("confirme"); b.textContent = "Confirm";
-    if (nom) { b.dataset.nom = nom; b.setAttribute("aria-label", nom.replace(/^Run/, "Confirm running")); }
+    const name = b.getAttribute("aria-label");
+    b.dataset.label = b.innerHTML; b.dataset.confirm = "1"; b.dataset.since = Date.now(); b.classList.add("confirm"); b.textContent = "Confirm";
+    if (name) { b.dataset.name = name; b.setAttribute("aria-label", name.replace(/^Run/, "Confirm running")); }
     toast("Tap \u201cConfirm\u201d to run the task");
-    b.t = setTimeout(() => { annulerConfirmation(b); b.innerHTML = b.dataset.libelle || b.innerHTML; delete b.dataset.libelle; }, 4000);
+    b.t = setTimeout(() => { cancelConfirm(b); b.innerHTML = b.dataset.label || b.innerHTML; delete b.dataset.label; }, 4000);
     return;
   }
-  if (act === "lancer" && b.dataset.confirme === "1" && Date.now() - Number(b.dataset.depuis || 0) < 600) return;   // double tap
-  if (act === "masquer") {
-    const tous = async oui => { for (const passage of b.dataset.p.split(",")) await api("/api/alerte", {tache: id, passage, masquer: oui}); }, nom = b.closest(".alerte")?.querySelector("b")?.textContent || "Alert";
+  if (act === "run" && b.dataset.confirm === "1" && Date.now() - Number(b.dataset.since || 0) < 600) return;   // double tap
+  if (act === "hide") {
+    const everyLabel = async yes => { for (const run of b.dataset.p.split(",")) await api("/api/alert", {task: id, run, hide: yes}); }, name = b.closest(".alert")?.querySelector("b")?.textContent || "Alert";
     b.disabled = true;
     try {
-      await tous(true);
-      toast(`Hidden: ${nom}`, false, async () => {
-        try { await tous(false); toast("Alert restored"); await charger(); router(); }
+      await everyLabel(true);
+      toast(`Hidden: ${name}`, false, async () => {
+        try { await everyLabel(false); toast("Alert restored"); await load(); router(); }
         catch (x) { toast(x.message, true); }
       });
-      await charger(); router();
+      await load(); router();
     } catch (x) { toast(x.message, true); b.disabled = false; }
     return;
   }
-  if (["lancer", "pause", "reprendre", "hermes-pause", "hermes-reprendre"].includes(act)) {
+  if (["run", "pause", "resume", "hermes-pause", "hermes-resume"].includes(act)) {
     clearTimeout(b.t);
-    const avant = b.dataset.libelle || b.innerHTML;
-    annulerConfirmation(b); delete b.dataset.libelle;
-    b.disabled = true; b.innerHTML = '<span class="rond"></span>';
+    const before = b.dataset.label || b.innerHTML;
+    cancelConfirm(b); delete b.dataset.label;
+    b.disabled = true; b.innerHTML = '<span class="spinner"></span>';
     try {
-      if (act === "lancer") { await api("/api/lancer", {id}); toast("Started: the run appears in a few seconds"); }
+      if (act === "run") { await api("/api/launch", {id}); toast("Started: the run appears in a few seconds"); }
       else if (act.startsWith("hermes-")) {
-        const pause = act === "hermes-pause";
-        await api("/api/hermes/pause", {id, pause});
-        toast(pause ? "Hermes job paused" : "Hermes job resumed");
+        const paused = act === "hermes-pause";
+        await api("/api/hermes/pause", {id, paused});
+        toast(paused ? "Hermes job paused" : "Hermes job resumed");
       } else {
-        await api("/api/pause", {id, pause: act === "pause"});
+        await api("/api/pause", {id, paused: act === "pause"});
         toast(act === "pause" ? "Paused: the schedule no longer runs it" : "Resumed: scheduled again");
       }
-      setTimeout(async () => { await charger(); router(true); }, act === "lancer" ? 1500 : 200);
-    } catch (x) { toast(x.message, true); b.disabled = false; b.innerHTML = avant; }
+      setTimeout(async () => { await load(); router(true); }, act === "run" ? 1500 : 200);
+    } catch (x) { toast(x.message, true); b.disabled = false; b.innerHTML = before; }
   }
 });
-function annulerConfirmation(b) {
-  delete b.dataset.confirme; delete b.dataset.depuis; b.classList.remove("confirme");
-  if (b.dataset.nom) { b.setAttribute("aria-label", b.dataset.nom); delete b.dataset.nom; }
+function cancelConfirm(b) {
+  delete b.dataset.confirm; delete b.dataset.since; b.classList.remove("confirm");
+  if (b.dataset.name) { b.setAttribute("aria-label", b.dataset.name); delete b.dataset.name; }
 }
-async function actionBrouillon(b) {
-  const carte = b.closest("[data-cle]"), [tache, passage, id] = carte.dataset.cle.split("/"), t = $("textarea", carte), action = b.dataset.b;
-  if (action === "copier") { try { await navigator.clipboard.writeText(t.value); toast("Copied"); } catch { t.select(); toast("Text selected: copy it with Ctrl+C or your phone's menu"); } return; }
+async function draftAction(b) {
+  const card = b.closest("[data-key]"), [task, run, id] = card.dataset.key.split("/"), t = $("textarea", card), action = b.dataset.b;
+  if (action === "copy") { try { await navigator.clipboard.writeText(t.value); toast("Copied"); } catch { t.select(); toast("Text selected: copy it with Ctrl+C or your phone's menu"); } return; }
   if (action === "initial") {
-    const br = S.etat.brouillons.find(x => `${x.tache}/${x.passage}/${x.id}` === carte.dataset.cle);
-    if (br) { t.value = br.propose; S.edits[carte.dataset.cle] = br.propose; t.dispatchEvent(new Event("input")); }
+    const br = S.state.drafts.find(x => `${x.task}/${x.run}/${x.id}` === card.dataset.key);
+    if (br) { t.value = br.proposed; S.edits[card.dataset.key] = br.proposed; t.dispatchEvent(new Event("input")); }
     return;
   }
-  if (action === "aimer" || action === "ne_plus_aimer") {   // the like: nothing else changes (the typed text stays)
-    try { await api("/api/brouillon", {tache, passage, id, action}); await charger(); router(); }
+  if (action === "like" || action === "unlike") {   // the like: nothing else changes (the typed text stays)
+    try { await api("/api/draft", {task, run, id, action}); await load(); router(); }
     catch (x) { toast(x.message, true); b.disabled = false; }
     return;
   }
   b.disabled = true;
   try {
-    await api("/api/brouillon", {tache, passage, id, action, texte: t.value});
-    delete S.edits[carte.dataset.cle];
-    const titre = $(".haut b", carte)?.textContent || "Draft";
-    const defaire = ["valider", "aimer_seul", "rejeter", "arreter"].includes(action) ? async () => {
-      try { await api("/api/brouillon", {tache, passage, id, action: "remettre"}); toast(`\u201c${titre}\u201d back to review`); await charger(); router(); }
+    await api("/api/draft", {task, run, id, action, text: t.value});
+    delete S.edits[card.dataset.key];
+    const title = $(".top b", card)?.textContent || "Draft";
+    const undoIt = ["approve", "like_only", "reject", "stop"].includes(action) ? async () => {
+      try { await api("/api/draft", {task, run, id, action: "restore"}); toast(`\u201c${title}\u201d back to review`); await load(); router(); }
       catch (x) { toast(x.message, true); }
     } : null;
-    toast(`${{valider: "Approved", aimer_seul: "Approved as a like only", rejeter: "Rejected", arreter: "Conversation stopped, nothing more will be prepared for it", remettre: "Back to review", modifier: "Text saved"}[action]}: ${titre}`, false, defaire);
-    await charger(); router();
+    toast(`${{approve: "Approved", like_only: "Approved as a like only", reject: "Rejected", stop: "Conversation stopped, nothing more will be prepared for it", restore: "Back to review", edit: "Text saved"}[action]}: ${title}`, false, undoIt);
+    await load(); router();
   } catch (x) { toast(x.message, true); b.disabled = false; }
 }
-$("#dlg").addEventListener("close", () => { fermerMenu(); S.retourFocus?.focus?.(); });
-$("#dlg").addEventListener("keydown", e => { if (e.key === "Escape" && menu.ouvert) { e.preventDefault(); fermerMenu(); } });
-$("#nouvelle").addEventListener("click", () => nouvelle());
+$("#dlg").addEventListener("close", () => { closeMenu(); S.returnFocus?.focus?.(); });
+$("#dlg").addEventListener("keydown", e => { if (e.key === "Escape" && menu.open) { e.preventDefault(); closeMenu(); } });
+$("#new-task").addEventListener("click", () => newTask());
 $("#theme").addEventListener("click", () => {
-  const sombre = matchMedia("(prefers-color-scheme: dark)").matches, cur = document.documentElement.dataset.theme || (sombre ? "dark" : "light");
+  const darkSystem = matchMedia("(prefers-color-scheme: dark)").matches, cur = document.documentElement.dataset.theme || (darkSystem ? "dark" : "light");
   const t = cur === "dark" ? "light" : "dark";
   document.documentElement.dataset.theme = t;
   try { localStorage.setItem("routines-theme", t); } catch {}
-  window.couleurBarre?.();
+  window.barColor?.();
 });
 // phone keyboard: the window height drops while a field has focus (interactive-widget=resizes-content)
-const ecran = {h: innerHeight, l: innerWidth};
-function suivreClavier() {
-  if (innerWidth !== ecran.l) { ecran.l = innerWidth; ecran.h = innerHeight; }   // rotation: new reference
-  ecran.h = Math.max(ecran.h, innerHeight);
-  const champ = /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || "");
-  document.documentElement.classList.toggle("clavier", champ && innerHeight < ecran.h - 150);
+const screenSize = {h: innerHeight, l: innerWidth};
+function followKeyboard() {
+  if (innerWidth !== screenSize.l) { screenSize.l = innerWidth; screenSize.h = innerHeight; }   // rotation: new reference
+  screenSize.h = Math.max(screenSize.h, innerHeight);
+  const field = /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || "");
+  document.documentElement.classList.toggle("keyboard", field && innerHeight < screenSize.h - 150);
 }
-addEventListener("resize", suivreClavier);
-document.addEventListener("focusout", () => setTimeout(suivreClavier, 0));
+addEventListener("resize", followKeyboard);
+document.addEventListener("focusout", () => setTimeout(followKeyboard, 0));
 // open menu: repositioned when the screen changes (phone keyboard, rotation) or when scrolling under it
-addEventListener("resize", () => menu.placer?.());
-window.visualViewport?.addEventListener("resize", () => menu.placer?.());
-document.addEventListener("scroll", e => { if (menu.ouvert && !menu.ouvert.contains(e.target)) menu.placer?.(); }, true);
-addEventListener("hashchange", () => { if (rediriger()) return; fermerMenu(); router(); $("#vue").focus({preventScroll: true}); scrollTo(0, 0); });
-addEventListener("focus", async () => { await charger(); router(true); });
-setInterval(async () => { if (document.visibilityState === "visible") { await charger(); router(true); } }, 10000);
+addEventListener("resize", () => menu.place?.());
+window.visualViewport?.addEventListener("resize", () => menu.place?.());
+document.addEventListener("scroll", e => { if (menu.open && !menu.open.contains(e.target)) menu.place?.(); }, true);
+addEventListener("hashchange", () => { if (redirect()) return; closeMenu(); router(); $("#view").focus({preventScroll: true}); scrollTo(0, 0); });
+addEventListener("focus", async () => { await load(); router(true); });
+setInterval(async () => { if (document.visibilityState === "visible") { await load(); router(true); } }, 10000);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
-(async () => { await charger(); router(); })();
+(async () => { await load(); router(); })();

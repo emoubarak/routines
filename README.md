@@ -5,211 +5,209 @@ local web page shows the runs and holds the drafts that wait for your approval.
 
 ![A draft waiting for approval in the To review view](docs/to-review.png)
 
-The picture is a render of the page after running `tasks/announcement-draft.toml`, which needs no AI.
-
-## Features
-
-- One sheet per task in `tasks/`: schedule (systemd `OnCalendar`), engine, instructions, output, notifications.
-- Engines: Claude Code CLI, Antigravity CLI, a local model behind llama-swap (through `pi`), OpenRouter (through
-  `opencode`), a plain script, or a browser-agents task.
+- One sheet per task: schedule (systemd `OnCalendar`), engine, instructions, output, notifications.
+- The engine is any command line agent or OpenAI compatible endpoint you configure, or a plain script, or a
+  browser-agents task.
 - Each run keeps its status, duration, cost when the engine reports it, result, log and drafts.
 - Drafts are edited, approved or rejected one by one. A sending script of yours reads the approved ones.
 - A task can be described in one sentence in the page. An engine proposes the sheet, the code checks each field, and
   nothing is created until you confirm.
-- A task can wait for other tasks of the day before it starts (`apres`).
-- Optional Telegram messages for failures and drafts.
 - A read-only view of the other systemd user timers and the crontab of the machine.
 
-## Requirements
+## Install
 
-- Linux with a systemd user session (`systemctl --user`, `systemd-run`, `systemd-analyze`).
-- Python 3.11 or later. No Python packages.
-- Per engine, only if you use it: `claude`, `agy`, `pi` with llama-swap, `opencode`, or
-  browser-agents (a separate browser task runner, expected in the projects folder).
-
-## Install and use
+Linux with a systemd user session, Python 3.11 or later, no Python packages.
 
 ```bash
-git clone <this repository> ~/routines && cd ~/routines
-python3 -I routines.py lancer announcement-draft     # one run of the script example
-python3 -I routines.py attente announcement-draft    # its draft, waiting for review
-python3 -I serveur.py                                # the page on http://127.0.0.1:8410
+git clone https://github.com/emoubarak/routines && cd routines
+./routines install            # writes the config if absent and the unit of the page
+./routines install --enable   # also starts the page on http://127.0.0.1:8410 and schedules the active tasks
+./routines doctor
 ```
 
-Approve the draft in "To review", then the sending side reads it and marks it:
+`./routines uninstall` removes the units it wrote and keeps the config; `--purge` removes the config too.
+
+## Use
+
+A first run with no AI:
 
 ```bash
-python3 -I routines.py valides announcement-draft           # approved drafts, as JSON
-python3 -I routines.py publie announcement-draft <run> 1    # <run> is the "passage" field of that JSON
+./routines run announcement-draft              # a script writes one draft
+./routines drafts list --state open --json     # it waits for review
+./routines serve                               # approve it in "To review"
 ```
 
-Schedule your tasks: set `actif = true` in a sheet, then `python3 -I routines.py appliquer`. It writes and removes only
-the `routine-<id>` units it generated. `python3 -I routines.py --help` lists the other commands.
+Then the sending side reads `drafts list --state approved` and marks each one with
+`drafts publish <task> <run> <n> --url <address>`.
 
-To keep the page running, `systemd/routines.service` is provided (it expects the repository in `~/routines`):
+For your own tasks, write sheets, set `active = true` and run `./routines apply`. It writes and removes only the units
+it generated; `./routines apply --dry-run` prints the difference first. `./routines --help` lists every verb.
 
-```bash
-cp systemd/routines.service ~/.config/systemd/user/
-systemctl --user daemon-reload && systemctl --user enable --now routines
-```
+### Task sheet
 
-The commands of the first two blocks were run in a sandbox with `systemctl` faked. Installing the service and real
-timers, and the AI engines, were not exercised while preparing this repository.
-
-## Your instance
-
-Keep your task sheets and settings in a folder of your own (a private repository, for instance) and point the engine to
-it with `~/.config/routines/instance.env`, `KEY=value` lines read by the server, the timers and the command line:
-
-```
-ROUTINES_TACHES=~/my-routines/tasks
-ROUTINES_DEFAULT_DIR=~/my-routines
-ROUTINES_ADRESSE=https://routines.example.net
-ROUTINES_ALLOWED_HOSTS=routines.example.net
-```
-
-A variable set in the environment wins over the file. `ROUTINES_CONFIG` names another file.
-
-## Optional modules
-
-All are off until their setting is there.
-
-| Setting | What it does |
-|---|---|
-| `ROUTINES_REPAIR_COMMAND` (and `_URL`, `_ALIVE`, `_ENV`, `_NAME`, `_PROMPT`) | a task that fails for good opens a terminal where a coding agent fixes it, see `repair.py` |
-| `ROUTINES_GPU_ARBITER` | local models wait while something else holds the GPU, see `gpu.py` |
-| `ROUTINES_HERMES_HOME` | the cron jobs of a Hermes agent in Schedule, with pause and resume |
-| `ROUTINES_ACCOUNTS_FILE` | filter drafts by account, see `accounts.py` |
-| `ROUTINES_LIKE_KINDS` | "like" button on drafts whose `ref` is `account|kind|...`; your sending script sends it, then `routines.py aime` |
-| `ROUTINES_ALERT_LOG` | every notification also written as a JSON line |
-| `ROUTINES_EXPLAIN_COMMAND` | a command that turns a failed run into one sentence |
-| `ROUTINES_GIT_PUSH=1` | sheets created in the page are committed and pushed |
-| `ROUTINES_TIMER_NAMES`, `ROUTINES_TRANSLATIONS`, `ROUTINES_LINKS` | JSON files: names of other timers, rewrites of stored texts, links on the Settings page |
-| `ROUTINES_UNIT_PREFIX`, `ROUTINES_UNIT_MARKERS` | name of the generated units, and headers of older ones to take over |
-| `ROUTINES_ENGINE_ALIASES` | other names of engines, `old=new` |
-| `ROUTINES_LOCAL_URL`, `_LOCAL_DEFAULT`, `_LOCAL_SKIP`, `_AUTO_MODELS`, `_LOCAL_SELECTOR` | llama-swap address and which models count |
-| `ROUTINES_OPENROUTER_KEY_GLOB` | one OpenRouter key per project |
-
-## Controls and limits of a task
-
-### When a run ends
-
-- The engine process or the script exits. Exit code 0 is `ok`. There is no check that the goal was reached: an AI run
-  that exits cleanly counts as a success.
-- Time limit `delai_max` (minutes, 1 to 600, default 30): the whole process group is killed and the run is `delai`
-  (timed out). The systemd unit has its own limit a few minutes above.
-- Retries: after a failure, timeout or interruption, `reessais` new attempts (0 to 5, default 1), `reessai_min` minutes
-  apart (default 20).
-- A script can pause its own task by writing `{"pause": "reason"}` to `$ROUTINES_PASSAGE/bilan.json`. It stays paused
-  until you resume it.
-- One run per task at a time. One local-model run at a time, and only with 8 GB of memory available.
-- A run cut by a reboot or a crash is started again when the server starts, if it is less than 48 hours old.
-- A schedule has no end date: pause the task or set `actif = false`.
-
-### Budget
-
-There is no money or token budget. The limits are time and the number of retries. The cost of a run is recorded when
-Claude Code or opencode reports it, and it is never capped. When a CLI says the subscription usage limit is reached, the
-run is marked `limite` and started again after the reset time; with `moteur = "auto"` it switches to a local model at
-once if one is already loaded.
-
-### Approval before publishing
-
-- With `sortie = "brouillons"`, the run writes its texts to `brouillons.json`. When it ends, every draft is set to
-  `a_valider` (to review) whatever the file said, and drafts of a running task are hidden.
-- `publie` refuses any draft that was not approved, and a published draft can no longer change. A draft with a `limite`
-  (maximum length) cannot be approved while too long.
-- Routines itself publishes nothing. Sending is the job of your own script, which should only read `valides`.
-
-What this does not protect against: "do not publish, send or delete" is an instruction in the prompt. Claude Code and
-Antigravity are started with `--dangerously-skip-permissions`, and a script task can do anything your user can. An agent
-that ignores the instruction, or follows instructions found in a web page it reads, can act directly, or approve its own
-draft through the local API or the files. The approval step organises review; it is not a sandbox. Give a task only the
-accounts and keys it needs.
-
-### The page has no login
-
-It listens on `127.0.0.1` by default. It checks the `Host` header and requires an `X-Routines` header on writes, which
-limits what other web pages can do from your browser, but anyone who can reach the port can create a task with
-instructions of their choice and run it unattended, and can read results and the logs of your user timers. Do not expose
-it to a network you do not fully trust. To reach it through a proxy or VPN name, list that name in
-`ROUTINES_ALLOWED_HOSTS` and put authentication in front.
-
-## Task sheet
-
-`tasks/<id>.toml`. The field names and stored values are in French (the tool was first written in French).
+`<tasks folder>/<id>.toml`, one file per task. Examples in `tasks/`.
 
 | Field | Meaning |
 |---|---|
-| `nom`, `description` | name and description shown in the page |
-| `projet`, `dossier` | folder the task runs in: `owner/name` under the projects folder, or a path. Default: this repository |
-| `groupe` | project name used by the draft filter |
-| `quand` | when: systemd `OnCalendar` expression |
-| `rattraper` | run a missed schedule at the next start (default `true`) |
-| `moteur` | engine: `auto` (the loaded local model, else Antigravity Gemini Carbon), `haiku`, `sonnet`, `opus`, `agy-hydrogen`, `agy-carbon`, `agy-neon`, `local:<model>`, `openrouter/<publisher>/<model>`, `browser-agents`, `script` |
-| `consigne` | instructions for the AI |
-| `commande` | command of a `script` task, as a list |
-| `profil`, `sites` | browser-agents profile and allowed sites |
-| `sortie` | output: `resultat` (a text to read) or `brouillons` (drafts to approve) |
-| `notifier` | Telegram: `echec` (on failure, default), `toujours` (always), `jamais` (never; drafts are still reported) |
-| `delai_max`, `reessais`, `reessai_min` | time limit and retries, see above |
-| `apres`, `apres_max` | tasks to wait for, and for how many minutes (default 90) |
-| `actif`, `attente` | not scheduled when `actif = false`; `attente` says why and blocks "Run" |
-| `env_fichier` | `KEY=value` file added to the environment of each run |
+| `name`, `description` | shown in the page |
+| `project`, `directory` | folder the task runs in: `owner/name` under the projects folder, or a path |
+| `group` | project name used by the draft filter |
+| `when` | systemd `OnCalendar` expression |
+| `catch_up` | run a missed schedule at the next start (default `true`) |
+| `engine` | the name of an engine of your config, `browser-agents` or `script` |
+| `instructions` | what the AI must do |
+| `command` | command of a `script` task, as a list |
+| `profile`, `sites` | browser-agents profile and allowed sites |
+| `output` | `resultat` (a text to read) or `brouillons` (drafts to approve) |
+| `notify` | Telegram: `echec` (on failure, default), `toujours` (always), `jamais` (never; drafts are still reported) |
+| `time_limit`, `retries`, `retry_minutes` | minutes (default 30), new attempts (default 1), minutes between them (default 20) |
+| `after`, `after_max` | tasks to wait for, and for how many minutes (default 90) |
+| `active`, `waiting` | not scheduled when `active = false`; `waiting` says why and blocks "Run" |
+| `env_file` | `KEY=value` file added to the environment of each run |
 
-Words you meet in the code and the commands: `fiche` task sheet, `passage` run, `brouillon` draft, `lancer` run,
-`appliquer` apply, `valider` approve, `rejeter` reject, `publie` published, `attente` waiting, `etat` state,
-`ok` / `echec` / `delai` / `interrompu` / `en_cours` / `limite` succeeded / failed / timed out / interrupted / running /
-usage limit.
+Run statuses are stored as `ok`, `echec` (failed), `delai` (timed out), `interrompu` (interrupted), `en_cours`
+(running) and `limite` (usage limit). Draft statuses are `a_valider` (to review), `valide` (approved), `rejete`
+(rejected) and `publie` (published). The page shows them in English.
+
+### When a run ends
+
+- Exit code 0 is `ok`. Nothing checks that the goal was reached: an AI run that exits cleanly counts as a success.
+- Past `time_limit` the whole process group is killed.
+- A script can pause its own task by writing `{"pause": "reason"}` to `$ROUTINES_RUN/report.json`.
+- One run per task at a time. One local model run at a time, with at least 8 GB of memory available.
+- A run cut by a reboot is started again when the server starts, if it is less than 48 hours old.
+- When an engine says its subscription usage limit is reached, the run is started again after the reset time; a
+  fallback engine switches to a local model at once if one is loaded.
+- There is no money or token budget: the limits are time and the number of retries.
 
 ## Configuration
 
-| Variable | Default |
-|---|---|
-| `HOST`, `PORT` | `127.0.0.1`, `8410` |
-| `ROUTINES_TACHES`, `ROUTINES_DONNEES` | `./tasks`, `~/.local/share/routines` |
-| `ROUTINES_PROJECTS` | `~/repos` |
-| `ROUTINES_ADRESSE` | page address used in messages, `http://127.0.0.1:8410` |
-| `ROUTINES_ALLOWED_HOSTS`, `ROUTINES_FRAME` | extra accepted `Host` names; origin allowed to frame the page |
-| `ROUTINES_TELEGRAM_ENV` | `~/.config/routines/telegram.env` with `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` (or `TELEGRAM_HOME_CHANNEL`) |
-| `ROUTINES_BROWSER_AGENTS`, `ROUTINES_BROWSER_AGENTS_URL` | `<projects>/browser-agents`, `http://127.0.0.1:8444` |
-| `OPENROUTER_API_KEY` | needed by OpenRouter engines |
+`~/.config/routines/config.toml`. Every top level key is also the variable `ROUTINES_<KEY>` (`HOST` and `PORT` for
+`host` and `port`), and a variable set in the environment wins. `ROUTINES_HOME` moves the folder, `ROUTINES_CONFIG`
+names one file; a `KEY=value` file (`instance.env`) is read too. Secrets go in `secrets.env` next to the config.
+`./routines config` prints what is in force, without secret values.
 
-Engine for reading sentences, default engine and llama-swap address (default `http://127.0.0.1:8080`) are in
-`~/.config/routines/reglages.json`; the first two can be changed in Settings. The service file only sets `HOST` and `PORT`; put the
-others in the instance file below, which the server, the timers and the command line all read.
+| Key | Default |
+|---|---|
+| `tasks`, `data` | `tasks/` of the repository, `~/.local/share/routines` |
+| `host`, `port` | `127.0.0.1`, `8410` |
+| `projects`, `default_dir` | `~/repos`, this repository |
+| `address` | page address used in messages |
+| `allowed_hosts`, `frame` | extra accepted `Host` names; origin allowed to frame the page |
+| `reading_engine`, `default_engine`, `engine_aliases` | none. See [docs/engines.md](docs/engines.md) |
+| `local_url`, `local_default`, `local_skip`, `auto_models`, `local_selector` | llama-swap at `http://127.0.0.1:8080` and which models count |
+| `telegram_env` | file with `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` or `TELEGRAM_HOME_CHANNEL` |
+| `browser_agents`, `browser_agents_url` | folder and address of browser-agents |
+
+The engine that reads sentences and the default engine can also be changed in the page, which saves them in
+`settings.json` next to the config.
+
+Optional modules, off until their key is set:
+
+| Key | Effect |
+|---|---|
+| `repair_command` (with `repair_url`, `repair_alive`, `repair_env`, `repair_name`, `repair_prompt`) | a task that fails for good opens a terminal where a coding agent fixes it |
+| `gpu_arbiter` | local models wait while something else holds the GPU |
+| `hermes_home` | the cron jobs of a Hermes agent in Schedule |
+| `accounts_file` | filter drafts by account |
+| `like_kinds` | a "like" button on drafts of these kinds |
+| `alert_log` | every notification also written as a JSON line |
+| `explain_command` | turns a failed run into one sentence |
+| `git_push` | sheets created in the page are committed and pushed |
+| `timer_names`, `translations`, `links` | JSON files: names of other timers, rewrites of stored texts, links on the Settings page |
+| `unit_prefix`, `unit_markers` | name of the generated units, headers of older ones to take over |
+
+### Data from an earlier version
+
+Versions before this one stored French field names. `./routines migrate` shows what would change, `migrate --apply`
+backs up and renames data and sheets, `migrate --restore <backup>` puts them back. Stop the timers and the page first.
+Until the data is migrated, runs are refused.
+
+## Scope
+
+Routines owns the sheets, their timers, the run history and the review of drafts. It publishes nothing: sending is the
+job of your own script, which reads only approved drafts. It runs on one machine, for one person, with systemd.
+
+`publish` refuses a draft that was not approved, a published draft can no longer change, and every draft a run deposits
+starts as `a_valider` whatever the file says.
+
+"Do not publish, send or delete" is only an instruction in the prompt. The example agent engines skip permission
+prompts and a script task can do anything your user can. An agent that ignores the instruction, or follows instructions
+found in a page it reads, can act directly or approve its own draft through the local API or the files. The approval
+step organises review and is not a sandbox. Give a task only the accounts and keys it needs.
+
+The page has no login. It listens on `127.0.0.1`, checks the `Host` header and requires an `X-Routines` header on
+writes. Anyone who can reach the port can create a task and run it, so put authentication in front of any proxy or VPN
+name you add to `allowed_hosts`.
+
+## Data sources
+
+| Data | Source |
+|---|---|
+| Schedules and timers | local systemd: [systemd.timer](https://www.freedesktop.org/software/systemd/man/latest/systemd.timer.html), [time format](https://www.freedesktop.org/software/systemd/man/latest/systemd.time.html), `systemctl`, `systemd-analyze` |
+| Sheets, runs, drafts | local files |
+| Notifications | official [Telegram Bot API](https://core.telegram.org/bots/api) |
+| Models | the CLIs you configure ([Claude Code](https://code.claude.com/docs/en/cli-reference), [Antigravity](https://antigravity.google/docs/overview/?tab=cli), [pi](https://github.com/earendil-works/pi), [opencode](https://opencode.ai/docs/cli/)) or the [OpenRouter API](https://openrouter.ai/docs/api/api-reference/chat/create-a-chat-completion) and [llama-swap](https://github.com/mostlygeek/llama-swap) |
+| Web pages behind a login | [browser-agents](https://github.com/emoubarak/browser-agents), only for tasks where no API covers the need |
+
+Links checked on 2026-12-24.
+
+## Works with
+
+[social-drafts](https://github.com/emoubarak/social-drafts) writes the drafts and routines holds their approval.
+[browser-agents](https://github.com/emoubarak/browser-agents) runs browser tasks. Both are optional, and the skill in
+`skills/routines/` lets a coding agent drive routines.
+
+### Drafts hub
+
+Every verb prints JSON on stdout, exits 0 on success, 1 when refused (reason on stderr), 2 on wrong usage.
+
+| Verb | Output |
+|---|---|
+| `drafts list [--task TASK] [--state approved\|open\|all] --json` | drafts, newest first. `approved`: approved, not published. `open`: waiting for review or approved. `all` is the default |
+| `drafts publish TASK RUN ID [--url URL]` | marks an approved draft as published |
+| `drafts reject TASK RUN ID` | rejects a draft |
+| `drafts liked TASK RUN ID` | records that the like was sent |
+| `drafts stopped TASK` | refs of the conversations you stopped |
+| `tasks paused --json` | ids of the tasks you paused |
+
+```json
+{"task": "weekly-posts", "run": "20300107-070000", "id": "1", "ref": "account/2030-01-07/text",
+ "status": "pending", "title": "", "context": "", "text": "", "proposed_text": "",
+ "kind": "post", "platform": "", "link": "", "changed_at": null}
+```
+
+`status` is `pending`, `approved`, `rejected` or `published`. `text` is what you approved, `proposed_text` what was
+deposited.
+
+### Deposit drafts
+
+A run finds its folder in `$ROUTINES_RUN` (also `$DRAFTS_DIR`). It writes there `drafts.json`, a list of
+`{"title", "context", "text", "platform", "link", "ref", "kind", "media", "max_chars", "thread"}` where only `text` is
+required; media files in `media/`; and a short summary in `result.md`. Any status or id in the file is ignored.
+
+### Approval inbox
+
+`approvals list --json` gives `{"id", "title", "body", "status", "created", "expires"}` items, and
+`approvals decide <task>/<run>/<n> approve|reject` decides a pending one.
 
 ## Tests
 
 ```bash
-python3 -I -m unittest discover -s tests
+python3 -m unittest discover -s tests
+ruff check . routines
 ```
 
-They use temporary folders, a fake `systemctl` and `systemd-run`, and fake CLIs, so no real timer or model is used.
-They need Linux with `systemd-analyze`. GitHub Actions runs the same command.
+They use temporary folders, a fake `systemctl` and `systemd-run`, and fake CLIs: no real timer or model is used. They
+need Linux with `systemd-analyze`.
 
-## Design choices
+## Limits
 
-- systemd does the scheduling: timers survive the server, missed runs are caught up, and there is no scheduler process
-  to keep alive. The price is that it only works on Linux with systemd.
-- Files instead of a database: each run is a folder with JSON, Markdown and a log, readable without the tool.
+- Linux with systemd only. Timers survive the server and there is no scheduler process to keep alive.
+- Real agent CLIs and their output formats can change; the tests use recorded shapes.
+- Files instead of a database: each run is a folder of JSON, Markdown and a log.
 - Standard library only, and a page in plain JavaScript with one vendored file (`marked`, MIT).
-- The browser can only send ids, known actions and a short list of fields. Commands and folders are added by editing a
-  sheet.
-- Coding agent CLIs do the work instead of an API client, so tasks get their tools and your subscription. The price is
-  the permission flag described above and output formats that can change.
 
-## Known limits
+## License
 
-- One user, one machine, no authentication.
-- No money budget and no goal check.
-- Model names are hard-coded in `ia.py` and will age. The engine picker of the page does not list the Claude engines;
-  write them in the sheet. Sentences and new tasks use Antigravity by default: to use Claude, set `lecture` and
-  `moteur_defaut` in `reglages.json` (for example `"sonnet"`).
-- The usage-limit detection reads the wording of the CLI messages and breaks if it changes.
-- Telegram is the only notification channel.
-
-## Licence
-
-MIT, see [LICENSE](LICENSE). `web/vendor/marked.min.js` is under its own MIT licence in `web/vendor/`, the Inter font in `web/fonts/` under the SIL Open
-Font License.
+MIT

@@ -2,9 +2,9 @@
 Description=Routines: page of the scheduled AI tasks
 After=network-online.target
 
+# `routines install` writes this unit with the right path. Copy this one only to edit it.
 [Service]
-# edit the path if the repository is not in ~/routines
-ExecStart=/usr/bin/python3 -I %h/routines/serveur.py
+ExecStart=%h/routines/routines serve
 Environment=HOST=127.0.0.1 PORT=8410
 Restart=on-failure
 RestartSec=5

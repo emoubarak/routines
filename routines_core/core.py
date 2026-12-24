@@ -549,7 +549,8 @@ def _refuse_apply(task_list: list[dict]) -> None:
     generated = any(any(m in p.read_text() for m in MARKERS) for p in UNITS_DIR.glob(f"{PREFIX}*.timer"))
     if not TASKS.is_dir() or (not task_list and generated):
         raise Refused(f"no task sheet in {TASKS} while timers exist: nothing is changed")
-    if not engines.configured() and any(t.get("engine") not in (None, *ENGINES_NO_AI) for t in task_list):
+    with_ai = [t for t in task_list if t.get("engine") not in (None, *ENGINES_NO_AI)]
+    if not engines.configured() and with_ai and (generated or any(t.get("active") for t in with_ai)):
         raise Refused("some tasks use an engine and the config has no [engines]: nothing is changed")
 
 

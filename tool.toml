@@ -1,0 +1,6 @@
+name = "routines"
+summary = "Scheduled AI tasks on systemd user timers, with a web page to read the runs and approve drafts before anything is published."
+command = "routines"
+skill = "skills/routines"
+approvals = true
+engine = true

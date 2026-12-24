@@ -1,6 +1,14 @@
 // Minimal service worker: makes the page installable; everything goes to the network (state must stay fresh).
-self.addEventListener("install", () => self.skipWaiting());
-self.addEventListener("activate", e => e.waitUntil(self.clients.claim()));
+// VERSION changes when the page and the server change their exchanges: open and installed apps then reload, so that
+// an earlier script never reads newer answers.
+const VERSION = "routines-2";
+let replaces = false;
+self.addEventListener("install", () => { replaces = !!self.registration.active; self.skipWaiting(); });
+self.addEventListener("activate", e => e.waitUntil((async () => {
+  await Promise.all((await caches.keys()).filter(k => k !== VERSION).map(k => caches.delete(k)));
+  await self.clients.claim();
+  if (replaces) for (const c of await self.clients.matchAll({type: "window"})) c.navigate(c.url).catch(() => {});
+})()));
 self.addEventListener("fetch", e => {
   if (e.request.method !== "GET" || e.request.mode !== "navigate") return;
   e.respondWith(fetch(e.request).catch(() => new Response(

@@ -1,11 +1,16 @@
 name: tests
 on: [push, pull_request]
 jobs:
-  unittest:
+  test:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
-      - run: python3 -I -m unittest discover -s tests
+          python-version: ${{ matrix.python-version }}
+      - run: pip install ruff && ruff check . routines
+      - run: python -m unittest discover -s tests
