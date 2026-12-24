@@ -101,6 +101,8 @@ def run(d):
 
 def draft(d):
     d = keys(DRAFT, d)
+    if isinstance(d, dict) and "max_chars" in d:   # the drafts hub contract's name for "limit"
+        d.setdefault("limit", d.pop("max_chars"))
     if isinstance(d, dict) and isinstance(d.get("thread"), list):
         d["thread"] = [keys(THREAD, m) for m in d["thread"]]
     return d

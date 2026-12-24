@@ -223,22 +223,39 @@ def stopped_refs(task: str) -> list[str]:
     return sorted({b["ref"] for b in _core().all_drafts() if b["task"] == task and b.get("stopped") and b.get("ref")})
 
 
-STATUS_WORDS = {"approved": ("valide",), "pending": ("a_valider",), "waiting": ("a_valider", "valide"),
-                "all": ("a_valider", "valide", "rejete", "publie")}
+STATUS_WORDS = {"approved": ("valide",), "open": ("a_valider", "valide"), "all": ("a_valider", "valide", "rejete", "publie")}
+HUB_STATUS = {"a_valider": "pending", "valide": "approved", "rejete": "rejected", "publie": "published"}
+
+
+def hub_draft(b: dict) -> dict:
+    """A draft as the drafts hub contract gives it (README, "Works with")."""
+    changed = b.get("changed")
+    return {"task": b["task"], "run": b["run"], "id": b["id"], "ref": b.get("ref", ""), "status": HUB_STATUS[b["status"]],
+            "title": b.get("title", ""), "context": b.get("context", ""), "text": b.get("text", ""),
+            "proposed_text": b.get("proposed", b.get("text", "")), "kind": b.get("kind", ""),
+            "platform": b.get("platform", ""), "link": b.get("link", ""),
+            "changed_at": datetime.fromtimestamp(changed).astimezone().isoformat(timespec="seconds") if changed else None}
 
 
 def drafts_verb(a) -> int:
     core = _core()
-    if a.what in STATUS_WORDS:
-        _print_json(drafts_of(a.task, STATUS_WORDS[a.what]))
+    if a.what == "list":
+        found = [hub_draft(b) for b in drafts_of(a.task, STATUS_WORDS[a.state])]
+        if a.json:
+            _print_json(found)
+        else:
+            for b in found:
+                print(f"{b['task']}/{b['run']}/{b['id']}  {b['status']:<9} {b['title'] or b['text'][:60]}")
     elif a.what == "stopped":
         _print_json(stopped_refs(a.task))
-    elif a.what == "publish":
-        _print_json(core.mark_published(a.task, a.run, a.draft, a.link))
-    elif a.what == "reject":
-        _print_json(core.change_draft(a.task, a.run, a.draft, "reject"))
-    elif a.what == "liked":
-        _print_json(core.mark_liked(a.task, a.run, a.draft))
+    else:
+        if a.what == "publish":
+            core.mark_published(a.task, a.run, a.draft, a.url)
+        elif a.what == "reject":
+            core.change_draft(a.task, a.run, a.draft, "reject")
+        elif a.what == "liked":
+            core.mark_liked(a.task, a.run, a.draft)
+        _print_json(next(hub_draft(b) for b in core.all_drafts() if (b["task"], b["run"], b["id"]) == (a.task, a.run, a.draft)))
     return 0
 
 
@@ -285,7 +302,7 @@ def earlier_verb(cmd: str, args: list[str]) -> int:
         core.set_paused(args[0], False)
         print("ok")
     elif cmd in ("valides", "attente"):
-        found = drafts_of(args[0], STATUS_WORDS["approved" if cmd == "valides" else "waiting"])
+        found = drafts_of(args[0], STATUS_WORDS["approved" if cmd == "valides" else "open"])
         _print_json([compat.old_draft(b) for b in found])
     elif cmd == "rejeter":
         _print_json(compat.old_draft(core.change_draft(args[0], args[1], args[2], "reject")))
@@ -328,7 +345,7 @@ def parser() -> argparse.ArgumentParser:
 
     flag = lambda *f, **o: (f, o)  # noqa: E731
     as_json = flag("--json", action="store_true")
-    task, run_id, draft = flag("task"), flag("run"), flag("draft", help="draft number in the run")
+    task = flag("task")
     verb("install", "write the config (never over yours) and the page's systemd user unit",
          flag("--enable", action="store_true", help="also start the page and schedule the tasks"))
     verb("uninstall", "disable and remove the units written by routines",
@@ -344,25 +361,28 @@ def parser() -> argparse.ArgumentParser:
     verb("run", "run a task now, in this terminal", task, flag("--by", default="terminal"))
     verb("pause", "stop scheduling a task", task)
     verb("resume", "schedule it again", task)
-    verb("paused", "the paused tasks, as JSON")
     verb("catch-up", "start interrupted runs again (the page does it at startup)")
     verb("inventory", "everything scheduled on this machine, as JSON (read only)")
     verb("when", "check an OnCalendar expression and say it in English", flag("expression", nargs="+"))
     d = sub.add_parser("drafts", help="the drafts, for your scripts (JSON)")
     what = d.add_subparsers(dest="what", required=True)
-    for name, help_ in (("approved", "approved, not published yet"), ("pending", "waiting for your decision"),
-                        ("waiting", "pending or approved"), ("all", "every draft")):
-        what.add_parser(name, help=help_).add_argument("task", nargs="?" if name == "all" else None)
+    p = what.add_parser("list", help="newest first")
+    p.add_argument("--task")
+    p.add_argument("--state", choices=tuple(STATUS_WORDS), default="all",
+                   help="approved and not published; open: waiting for review or approved; all")
+    p.add_argument("--json", action="store_true")
     what.add_parser("stopped", help="refs of conversations you stopped").add_argument("task")
     for name, help_ in (("publish", "mark an approved draft as published"), ("reject", "withdraw a draft"),
                         ("liked", "the like of an approved draft was sent")):
         p = what.add_parser(name, help=help_)
         p.add_argument("task")
         p.add_argument("run")
-        p.add_argument("draft")
+        p.add_argument("draft", help="draft number in the run")
         if name == "publish":
-            p.add_argument("--link", default="", help="address of what was published")
-    _ = run_id, draft
+            p.add_argument("--url", "--link", default="", help="address of what was published")
+    t = sub.add_parser("tasks", help="tasks, for your scripts")
+    what = t.add_subparsers(dest="what", required=True)
+    what.add_parser("paused", help="ids of the tasks you paused").add_argument("--json", action="store_true")
     ap_ = sub.add_parser("approvals", help="pending approvals (the drafts), for an approval inbox")
     what = ap_.add_subparsers(dest="what", required=True)
     what.add_parser("list", help="every item").add_argument("--json", action="store_true")
@@ -425,8 +445,12 @@ def dispatch(a) -> int:
     elif c in ("pause", "resume"):
         core.set_paused(a.task, c == "pause")
         print("ok")
-    elif c == "paused":
-        _print_json(core.read_state()["pauses"])
+    elif c == "tasks":
+        ids = sorted(core.read_state()["pauses"])
+        if a.json:
+            _print_json(ids)
+        else:
+            print("\n".join(ids))
     elif c == "catch-up":
         print("\n".join(core.catch_up()) or "nothing to catch up")
     elif c == "inventory":

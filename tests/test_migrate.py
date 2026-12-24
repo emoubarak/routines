@@ -158,10 +158,10 @@ class Earlier(unittest.TestCase):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             self.assertEqual(cli.main(["valides", "replies"]), 0)
-            self.assertEqual(cli.main(["drafts", "approved", "replies"]), 0)
+            self.assertEqual(cli.main(["drafts", "list", "--task", "replies", "--state", "approved", "--json"]), 0)
         old, new = [json.loads(line) for line in out.getvalue().splitlines()]
         self.assertEqual((old[0]["texte"], old[0]["statut"], old[0]["tache"]), ("hello", "valide", "replies"))
-        self.assertEqual((new[0]["text"], new[0]["status"], new[0]["task"]), ("hello", "valide", "replies"))
+        self.assertEqual((new[0]["text"], new[0]["status"], new[0]["task"]), ("hello", "approved", "replies"))
         import importlib.util
         spec = importlib.util.spec_from_file_location("routines_entry", _env.ROOT / "routines.py")
         entry = importlib.util.module_from_spec(spec)

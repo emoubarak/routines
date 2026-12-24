@@ -1306,7 +1306,8 @@ def read_env(path: str) -> dict:
 
 def _env(t: dict, d: Path) -> dict:
     env = {**os.environ, "ROUTINES_RUN": str(d), "ROUTINES_TASK": t["id"],
-           "ROUTINES_PASSAGE": str(d), "ROUTINES_TACHE": t["id"]}   # the earlier names, for existing scripts
+           "ROUTINES_PASSAGE": str(d), "ROUTINES_TACHE": t["id"],   # the earlier names, for existing scripts
+           "DRAFTS_DIR": str(d)}   # the drafts hub contract: drafts.json, media/ and result.md go there
     if t.get("env_file"):   # e.g. an API token: the timer, "Run", a retry and the terminal all get it
         env.update(read_env(t["env_file"]))
     # Launched from an agent, a routine would inherit its Python environment: drop it so that a routine runs with the
