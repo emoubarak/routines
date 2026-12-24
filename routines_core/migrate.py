@@ -276,7 +276,10 @@ def _old_name(rel: str) -> str:
     return "/".join([top, *parts[1:]])
 
 
-def restore(backup: Path) -> dict:
+def restore(backup: Path, keep_current: bool = False) -> dict:
+    """With keep_current, drafts and pauses changed since the migration are not a refusal: the current content of those
+    files is written back under the earlier names and keys, so nothing done since is lost. This is the rollback of an
+    installation that has been used since its migration."""
     manifest = json.loads((backup / "manifest.json").read_text())
     data = Path(manifest["data"]) if manifest["data"] else None
     held = _take_locks(data) if data and data.is_dir() else []
@@ -305,6 +308,11 @@ def restore(backup: Path) -> dict:
         for s in manifest["sheets"]:
             if _sha_file(Path(s["path"])) not in (s["new_sha"], s["old_sha"]):
                 refused.append(s["path"])
+        if keep_current:
+            changed += [r for r in refused if data and (data / r).is_file()]
+            added += [r for r in ["state.json"] if r in refused and r not in known]
+            refused = [r for r in refused if not (data and (data / r).is_file())
+                       and not (data and r in known) and r != "state.json"]
         if refused:
             raise RuntimeError("changed since the migration (drafts, pauses or task sheets), nothing restored:\n  "
                                + "\n  ".join(sorted(refused)[:40]))
@@ -356,7 +364,7 @@ def command(a) -> int:
     tasks = None if a.data_only else core.TASKS
     try:
         if a.restore:
-            r = restore(Path(a.restore).expanduser())
+            r = restore(Path(a.restore).expanduser(), a.keep_current)
             print(f"restored: {r['files']} data file(s), {r['sheets']} task sheet(s)"
                   + (f"; {len(r['rewritten'])} file(s) written since were renamed back" if r["rewritten"] else ""))
             return 0

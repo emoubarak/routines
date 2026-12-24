@@ -132,6 +132,19 @@ class Earlier(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "state.json"):
             migrate.restore(backup)
 
+    def test_keep_current_rolls_back_an_installation_used_since(self):
+        backup = self.migrate()
+        drafts = self.data / "runs" / "replies" / "20260101-000000" / "drafts.json"
+        drafts.write_text(drafts.read_text().replace('"valide"', '"publie"'))
+        write(self.data / "state.json", {"pauses": {}})
+        migrate.restore(backup, keep_current=True)
+        old = self.data / "passages" / "replies" / "20260101-000000"
+        b = json.loads((old / "brouillons.json").read_text())[0]
+        self.assertEqual((b["texte"], b["statut"]), ("hello", "publie"))
+        self.assertEqual(json.loads((self.data / "etat.json").read_text())["pauses"], {})
+        self.assertFalse((self.data / "state.json").exists())
+        self.assertFalse((self.data / "runs" / "replies" / "20260101-000000" / "drafts.json").exists())
+
     def test_a_run_made_since_goes_back_under_the_earlier_names(self):
         backup = self.migrate()
         since = self.data / "runs" / "replies" / "20260102-000000"

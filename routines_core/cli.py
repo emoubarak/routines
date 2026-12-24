@@ -392,6 +392,8 @@ def parser() -> argparse.ArgumentParser:
     verb("migrate", "rename data and task sheets written in the earlier format (dry run by default)",
          flag("--apply", action="store_true", help="do it, after a backup"),
          flag("--restore", metavar="BACKUP", help="put back the files of a backup"),
+         flag("--keep-current", action="store_true",
+              help="with --restore: keep the drafts and pauses changed since, written in the earlier format"),
          flag("--sheets-only", action="store_true"), flag("--data-only", action="store_true"))
     verb("ask", "one answer of an engine, no tools; the prompt on stdin", flag("engine"))
     return ap

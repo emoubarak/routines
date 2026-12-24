@@ -120,7 +120,9 @@ Optional modules, off until their key is set:
 ### Data from an earlier version
 
 Versions before this one stored French field names. `./routines migrate` shows what would change, `migrate --apply`
-backs up and renames data and sheets, `migrate --restore <backup>` puts them back. Stop the timers and the page first.
+backs up and renames data and sheets, `migrate --restore <backup>` puts them back. Stop the timers and the page first. Once the new version has been used,
+drafts and pauses have changed and a plain restore refuses: add `--keep-current` to write what they hold now in the
+earlier format.
 Until the data is migrated, runs are refused.
 
 ## Scope
