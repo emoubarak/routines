@@ -56,6 +56,40 @@ systemctl --user daemon-reload && systemctl --user enable --now routines
 The commands of the first two blocks were run in a sandbox with `systemctl` faked. Installing the service and real
 timers, and the AI engines, were not exercised while preparing this repository.
 
+## Your instance
+
+Keep your task sheets and settings in a folder of your own (a private repository, for instance) and point the engine to
+it with `~/.config/routines/instance.env`, `KEY=value` lines read by the server, the timers and the command line:
+
+```
+ROUTINES_TACHES=~/my-routines/tasks
+ROUTINES_DEFAULT_DIR=~/my-routines
+ROUTINES_ADRESSE=https://routines.example.net
+ROUTINES_ALLOWED_HOSTS=routines.example.net
+```
+
+A variable set in the environment wins over the file. `ROUTINES_CONFIG` names another file.
+
+## Optional modules
+
+All are off until their setting is there.
+
+| Setting | What it does |
+|---|---|
+| `ROUTINES_REPAIR_COMMAND` (and `_URL`, `_ALIVE`, `_ENV`, `_NAME`, `_PROMPT`) | a task that fails for good opens a terminal where a coding agent fixes it, see `repair.py` |
+| `ROUTINES_GPU_ARBITER` | local models wait while something else holds the GPU, see `gpu.py` |
+| `ROUTINES_HERMES_HOME` | the cron jobs of a Hermes agent in Schedule, with pause and resume |
+| `ROUTINES_ACCOUNTS_FILE` | filter drafts by account, see `accounts.py` |
+| `ROUTINES_LIKE_KINDS` | "like" button on drafts whose `ref` is `account|kind|...`; your sending script sends it, then `routines.py aime` |
+| `ROUTINES_ALERT_LOG` | every notification also written as a JSON line |
+| `ROUTINES_EXPLAIN_COMMAND` | a command that turns a failed run into one sentence |
+| `ROUTINES_GIT_PUSH=1` | sheets created in the page are committed and pushed |
+| `ROUTINES_TIMER_NAMES`, `ROUTINES_TRANSLATIONS`, `ROUTINES_LINKS` | JSON files: names of other timers, rewrites of stored texts, links on the Settings page |
+| `ROUTINES_UNIT_PREFIX`, `ROUTINES_UNIT_MARKERS` | name of the generated units, and headers of older ones to take over |
+| `ROUTINES_ENGINE_ALIASES` | other names of engines, `old=new` |
+| `ROUTINES_LOCAL_URL`, `_LOCAL_DEFAULT`, `_LOCAL_SKIP`, `_AUTO_MODELS`, `_LOCAL_SELECTOR` | llama-swap address and which models count |
+| `ROUTINES_OPENROUTER_KEY_GLOB` | one OpenRouter key per project |
+
 ## Controls and limits of a task
 
 ### When a run ends
@@ -137,7 +171,7 @@ usage limit.
 | `ROUTINES_PROJECTS` | `~/repos` |
 | `ROUTINES_ADRESSE` | page address used in messages, `http://127.0.0.1:8410` |
 | `ROUTINES_ALLOWED_HOSTS`, `ROUTINES_FRAME` | extra accepted `Host` names; origin allowed to frame the page |
-| `ROUTINES_TELEGRAM_ENV` | `~/.config/routines/telegram.env` with `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` |
+| `ROUTINES_TELEGRAM_ENV` | `~/.config/routines/telegram.env` with `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` (or `TELEGRAM_HOME_CHANNEL`) |
 | `ROUTINES_BROWSER_AGENTS`, `ROUTINES_BROWSER_AGENTS_URL` | `<projects>/browser-agents`, `http://127.0.0.1:8444` |
 | `OPENROUTER_API_KEY` | needed by OpenRouter engines |
 
@@ -177,4 +211,5 @@ They need Linux with `systemd-analyze`. GitHub Actions runs the same command.
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE). `web/vendor/marked.min.js` is under its own MIT licence in `web/vendor/`.
+MIT, see [LICENSE](LICENSE). `web/vendor/marked.min.js` is under its own MIT licence in `web/vendor/`, the Inter font in `web/fonts/` under the SIL Open
+Font License.

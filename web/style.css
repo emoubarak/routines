@@ -325,3 +325,14 @@ dialog::backdrop{background:rgba(0,0,0,.45);backdrop-filter:blur(2px)}
 @media (max-width:640px){.bande img{height:250px}.medias-t a{padding:11px 0}}
 details.note summary{cursor:pointer;font-weight:600;color:var(--tx,inherit)}
 details.note[open] summary{margin-bottom:6px}
+/* hub mode and likes */
+.in-hub .marque,.in-hub #theme,.in-hub .hors-hub{display:none}
+.bulle.eux .coeur{justify-self:start}
+.coeur{display:inline-flex;align-items:center;gap:5px;margin:2px 0 0 6px;padding:4px 10px 4px 8px;border-radius:99px;border:0;background:transparent;color:var(--mut);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;transition:transform .15s var(--ease),color .15s}
+.coeur svg{fill:none;stroke:currentColor;stroke-width:2}
+.coeur.on{color:#ff2d55;background:color-mix(in srgb,#ff2d55 12%,transparent)}.coeur.on svg{fill:currentColor}
+.coeur:active:not(:disabled){transform:scale(.92)}
+.coeur:disabled{cursor:default}
+@media (hover:hover) and (pointer:fine){.coeur:not(:disabled):hover{color:#ff2d55}}
+.bulle.reponse.sans{opacity:.5}
+@media (max-width:760px){.in-hub .side{justify-content:flex-end}}

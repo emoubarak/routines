@@ -2,7 +2,7 @@
 "use strict";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
-const S = {etat: null, moteurs: null, f: {src: "toutes", etat: "toutes", ia: "toutes", q: "", bst: "a_valider", bpr: "", bpf: "", bna: "", bta: "", bq: "", btri: "recents", hst: "tous", hq: "", hn: 50}, edits: {}};
+const S = {etat: null, moteurs: null, f: {src: "toutes", etat: "toutes", ia: "toutes", q: "", bst: "a_valider", bpr: "", bco: "", bpf: "", bna: "", bta: "", bq: "", btri: "recents", hst: "tous", hq: "", hn: 50}, edits: {}};
 const ICONES = {
   today: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
   schedule: '<rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2v4M16 2v4"/>',
@@ -15,7 +15,7 @@ const STATUTS = {ok: ["ok", "Succeeded"], echec: ["bad", "Failed"], delai: ["bad
   en_cours: ["run", "Running"], limite: ["warn", "Waiting for Claude limit"]};
 const BST = {a_valider: ["warn", "To review"], valide: ["ok", "Approved"], rejete: ["idle", "Rejected"], publie: ["run", "Published"]};
 const titreB = t => String(t || "");
-const PAR = {minuteur: "by the schedule", page: "from the page", terminal: "from the terminal", reessai: "as a retry", rattrapage: "as a catch-up"};
+const PAR = {reparation: "by the agent that fixed it", minuteur: "by the schedule", page: "from the page", terminal: "from the terminal", reessai: "as a retry", rattrapage: "as a catch-up"};
 // ---- helpers --------------------------------------------------------------------------------------------------
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const ic = (n, t = 18) => `<svg width="${t}" height="${t}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONES[n] || ""}</svg>`;
@@ -23,7 +23,15 @@ const pill = (cls, txt) => `<span class="pill ${cls}">${esc(txt)}</span>`;
 const statut = s => pill(...(STATUTS[s] || ["idle", s || "unknown"]));
 // Failure settled since (a later run succeeded): shown as "Fixed", not "Failed"
 const fixe = j => j.regle === "resolu" && j.regle_par;
-const texteFixe = j => `Fixed: run of ${quandDate(j.regle_par.debut)} succeeded`;
+const ANCIENNES = {aujourdhui: "today", planning: "schedule", "a-valider": "to-review", historique: "history", tache: "task",
+  passage: "run", reglages: "settings"};
+function rediriger() {
+  const [v, ...reste] = location.hash.slice(1).split("/");
+  if (Object.hasOwn(ANCIENNES, v)) { location.replace("#" + [ANCIENNES[v], ...reste].join("/")); return true; }
+  return false;
+}
+rediriger();
+const texteFixe = j => `Fixed: ${j.regle_par.par === "reparation" ? "repaired by the agent, " : ""}run of ${quandDate(j.regle_par.debut)} succeeded`;
 const statutJ = j => fixe(j) ? `<span class="pill ok" title="${esc(texteFixe(j))}">Fixed</span>` : statut(j.statut);
 const plur = (n, mot, pluriel = mot + "s") => `${n} ${n === 1 ? mot : pluriel}`;
 const JOURS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], MOIS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -328,9 +336,9 @@ function planning() {
     gardeIA(t.ia_famille));
   const mins = e.autres.minuteurs.filter(m => garde(m.nom, m.commande) && (f.etat !== "pause" || !m.active) && gardeIA("none"));
   const agents = e.autres.agents.filter(j => garde(j.nom) && (f.etat !== "pause" || j.pause) && gardeIA(iaAgent(j.moteur)));
-  const autres = [...e.autres.crontab.map(c => ({...c, src: "crontab", ia_famille: "none"}))]
+  const autres = [...(e.autres.hermes || []).map(c => ({...c, src: "Hermes"})), ...e.autres.crontab.map(c => ({...c, src: "crontab", ia_famille: "none"}))]
     .filter(c => garde(c.nom, (c.commande || "") + " " + (c.moteur_texte || "")) &&
-      (f.etat === "toutes" || f.etat === "actives") &&
+      (f.etat === "toutes" || (c.src === "Hermes" ? (f.etat === "actives" ? !c.pause : !!c.pause) : f.etat === "actives")) &&
       gardeIA(c.ia_famille));
   const seg = (cle, opts, nom) => `<div class="seg" role="group" aria-label="${nom}">${opts.map(([v, l]) => `<button type="button" class="${f[cle] === v ? "on" : ""}" data-f="${cle}" data-v="${v}" aria-pressed="${f[cle] === v}">${l}</button>`).join("")}</div>`;
   const total = (voir("routines") ? taches.length : 0) + (voir("pc") ? mins.length : 0) + (voir("agents") ? agents.length : 0) + (voir("autres") ? autres.length : 0);
@@ -370,8 +378,14 @@ function planning() {
     h += "</section>";
   }
   if (voir("autres")) {
-    h += `<section><div class="head"><h2>Other schedules<span class="compte-n">${autres.length}</span></h2><span class="muted">crontab, read only</span></div>`;
+    h += `<section><div class="head"><h2>Other schedules<span class="compte-n">${autres.length}</span></h2><span class="muted">${(e.autres.hermes || []).length ? "Hermes (pause/resume) and crontab (read only)" : "crontab, read only"}</span></div>`;
     h += autres.length ? `<div class="lignes"><div class="ligne entete l-grille"><div>Task</div><div>When</div><div>Next run</div><div>Last run</div><div class="acts"></div></div>${autres.map(c => {
+      if (c.src === "Hermes") {
+        const etat = c.erreur ? pill("bad", "Unreachable") : c.pause ? pill("idle", "Paused") : pill("ok", "Active");
+        const sub = [c.commande, c.moteur_texte].filter(Boolean).join(" · ");
+        const btn = !c.erreur && c.id ? `<button class="btn ghost" data-act="${c.pause ? "hermes-reprendre" : "hermes-pause"}" data-id="${esc(c.id)}" aria-label="${c.pause ? "Resume" : "Pause"} \u201c${esc(c.nom)}\u201d">${c.pause ? "Resume" : "Pause"}</button>` : "";
+        return `<div class="ligne l-grille"><div class="nom">${esc(c.nom)} ${etat}<small>${esc(sub)}</small></div><div class="cel">${esc(c.quand || "")}</div><div class="cel">${c.prochain ? prochainCell(c.prochain) : `<span class="muted">${c.pause ? "paused" : "none planned"}</span>`}</div><div class="cel cache-m">${c.dernier ? `${statut(c.dernier.statut)}<small>${relatif(c.dernier.debut)}</small>` : '<span class="muted">never run</span>'}</div><div class="acts"><span class="puce">Hermes</span>${btn}</div></div>`;
+      }
       return `<div class="ligne l-grille"><div class="nom">${esc(c.nom)}<small>${esc(c.commande || "")}</small></div><div class="cel">${esc(c.quand || "")}</div><div class="cel"></div><div class="cel cache-m"></div><div class="acts"><span class="puce">${esc(c.src)}</span></div></div>`;
     }).join("")}</div>` : '<div class="vide">Nothing in crontab.</div>';
     h += "</section>";
@@ -402,9 +416,10 @@ function ligneMinuteur(m) {
 const PLATEFORMES = {tiktok: "TikTok", facebook: "Facebook", instagram: "Instagram", youtube: "YouTube", linkedin: "LinkedIn", x: "X", telegram: "Telegram"};
 const nomPlateforme = p => { const k = String(p || "").split(" ")[0].toLowerCase(); return PLATEFORMES[k] || (k ? k.charAt(0).toUpperCase() + k.slice(1) : "No platform"); };
 const nomProjet = p => p ? p.split(/[-_]/).map(m => m.charAt(0).toUpperCase() + m.slice(1)).join(" ") : "No project";
-const nomNature = n => { return n ? n.charAt(0).toUpperCase() + n.slice(1) : "Other"; };
+const nomNature = n => { n = (S.etat.natures || {})[n] || n; return n ? n.charAt(0).toUpperCase() + n.slice(1) : "Other"; };
 const BRIQUES_B = [
   {k: "bpr", nom: "Project", tous: "All projects", val: b => b.projet || "", lib: nomProjet, puces: true},
+  {k: "bco", nom: "Account", tous: "All accounts", val: b => b.compte || "", lib: v => v || "No account"},
   {k: "bpf", nom: "Platform", tous: "All platforms", val: b => nomPlateforme(b.plateforme), lib: v => v},
   {k: "bna", nom: "Type", tous: "All types", val: b => nomNature(b.nature), lib: v => v},
   {k: "bta", nom: "Task", tous: "All tasks", val: b => b.nom || b.tache, lib: v => v},
@@ -413,7 +428,7 @@ const TRIS_B = {recents: "Newest first", anciens: "Oldest first"};
 // chosen value: "" = all, otherwise "=" + value (an empty value, "No project", stays selectable)
 const dansBrique = (br, b) => !S.f[br.k] || "=" + br.val(b) === S.f[br.k];
 const duStatutB = (b, s = S.f.bst) => s === "tous" || b.statut === s;
-const cherchableB = b => [titreB(b.titre), b.texte, b.contexte, b.nom].join(" ").toLowerCase();
+const cherchableB = b => [titreB(b.titre), b.texte, b.contexte, b.compte, b.nom].join(" ").toLowerCase();
 const chercheB = b => { const q = S.f.bq.trim().toLowerCase(); return !q || cherchableB(b).includes(q); };
 // the drafts that pass every filter but `sauf`: the count each choice shows
 const filtresB = (sauf = null, statut = S.f.bst) => S.etat.brouillons.filter(b => duStatutB(b, statut) && chercheB(b) && BRIQUES_B.every(br => br.k === sauf || dansBrique(br, b)));
@@ -473,23 +488,32 @@ function visionneuse(bouton) {
 function carteBrouillon(b) {
   const cle = `${b.tache}/${b.passage}/${b.id}`, texte = S.edits[cle] ?? b.texte, fige = b.statut === "publie";
   const modifie = texte !== b.propose;
-  return `<article class="brouillon ${esc(b.statut)}" data-cle="${esc(cle)}"><div class="haut"><b>${esc(titreB(b.titre) || "Draft " + b.id)}</b>${b.nature ? `<span class="puce nature">${esc(b.nature)}</span>` : ""}${b.plateforme ? `<span class="puce">${esc(b.plateforme)}</span>` : ""}${pill(...(b.arrete ? ["idle", "Conversation stopped"] : BST[b.statut] || BST.a_valider))}${lienExterne(b.lien) ? `<a href="${esc(b.lien)}" target="_blank" rel="noopener">Open ↗</a>` : ""}</div>
+  return `<article class="brouillon ${esc(b.statut)}" data-cle="${esc(cle)}"><div class="haut"><b>${esc(titreB(b.titre) || "Draft " + b.id)}</b>${b.nature ? `<span class="puce nature ${b.nature === "post" ? "" : /message/i.test(nomNature(b.nature)) ? "n-msg" : /repl/i.test(nomNature(b.nature)) ? "n-rep" : "n-com"}">${esc((S.etat.natures || {})[b.nature] || b.nature)}</span>` : ""}${b.plateforme ? `<span class="puce">${esc(b.plateforme)}</span>` : ""}${pill(...(b.arrete ? ["idle", "Conversation stopped"] : BST[b.statut] || BST.a_valider))}${lienExterne(b.lien) ? `<a href="${esc(b.lien)}" target="_blank" rel="noopener">Open ↗</a>` : ""}</div>
     ${mediasB(b)}${conversationB(b, texte, fige, modifie)}
-    <div class="bas">${b.statut === "a_valider" ? `<button class="btn pri" data-b="valider">Approve</button><button class="btn bad" data-b="rejeter">Reject</button>${b.ref ? `<button class="btn" data-b="arreter" title="Rejects this draft and prepares nothing more for this comment thread or conversation">Stop conversation</button>` : ""}` : fige ? "" : `<button class="btn" data-b="remettre">Back to review</button>`}
+    <div class="bas">${b.statut === "a_valider" ? `<button class="btn pri" data-b="valider">${b.aimer ? "Approve reply + like" : "Approve"}</button>${aimable(b) ? `<button class="btn" data-b="aimer_seul" title="Likes it and sends no reply">Like only</button>` : ""}<button class="btn bad" data-b="rejeter">Reject</button>${b.ref ? `<button class="btn" data-b="arreter" title="Rejects this draft and prepares nothing more for this comment thread or conversation">Stop conversation</button>` : ""}` : fige ? "" : `<button class="btn" data-b="remettre">Back to review</button>`}
       ${!fige && modifie && b.statut !== "a_valider" ? `<button class="btn" data-b="modifier">Save text</button>` : ""}
       <button class="btn ghost" data-b="copier">Copy</button>${modifie && !fige ? `<button class="btn ghost" data-b="initial">Restore proposed text</button>` : ""}
       <span class="info${trop(texte, b.limite) ? " trop" : ""}" data-limite="${b.limite || ""}">${compteB(texte, b.limite)}</span></div></article>`;
 }
 // ---- the exchange as bubbles: the draft's `fil` field ----
-function bulle(m, derniere) {
+const aimable = b => !!b.aimable && b.statut !== "rejete";
+const COEUR = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.5 8.2 3.4 4.5 7 4.5c2.1 0 3.6 1.2 5 3 1.4-1.8 2.9-3 5-3 3.6 0 5.5 3.7 4.3 6.8-1.8 4.6-9.3 9.2-9.3 9.2z"/></svg>';
+function coeurB(b) {
+  if (!aimable(b) && !b.aime) return "";
+  const on = !!(b.aimer || b.aime), fini = b.aime || b.statut === "publie" || (b.statut === "valide" && b.sans_reponse);
+  const titre = b.aime ? "Liked" : on ? (fini ? "Will be liked at the next send" : "Will be liked when approved: tap to cancel") : "Like this " + (/message/i.test(nomNature(b.nature)) ? "message" : "comment");
+  return `<button type="button" class="coeur${on ? " on" : ""}${b.aime ? " fait" : ""}" ${fini ? "disabled" : `data-b="${on ? "ne_plus_aimer" : "aimer"}"`} aria-pressed="${on}" aria-label="${esc(titre)}" title="${esc(titre)}">${COEUR}<span>${b.aime ? "Liked" : on ? "Like" : "Like"}</span></button>`;
+}
+function bulle(m, derniere, b) {
   const tete = [m.de === "nous" ? "You" : m.auteur || "Them", m.date].filter(Boolean).join(" · ");
   const long = !derniere && m.texte.length > 280;
-  return `<div class="bulle ${m.de === "nous" ? "nous" : "eux"}${derniere ? " cible" : ""}"><div class="qui">${esc(tete)}</div><div class="txt${long ? " replie" : ""}"${long ? ' role="button" tabindex="0" aria-expanded="false" title="Show the whole message"' : ""}><span class="c">${esc(m.texte)}</span></div></div>`;
+  return `<div class="bulle ${m.de === "nous" ? "nous" : "eux"}${derniere ? " cible" : ""}"><div class="qui">${esc(tete)}</div><div class="txt${long ? " replie" : ""}"${long ? ' role="button" tabindex="0" aria-expanded="false" title="Show the whole message"' : ""}><span class="c">${esc(m.texte)}</span></div>${derniere && b ? coeurB(b) : ""}</div>`;
 }
 function conversationB(b, texte, fige, modifie) {
-  const zone = `<div class="bulle nous reponse"><label class="f"><span>${b.nature === "post" ? "Post text" : "Your reply"}${b.statut === "a_valider" ? " (draft)" : ""}${modifie ? ", edited" : ""}</span><textarea data-texte rows="3" ${fige ? "readonly" : ""} aria-label="Draft text">${esc(texte)}</textarea></label></div>`;
-  if (!b.fil?.length) return (b.contexte ? `<blockquote>${esc(b.contexte)}</blockquote>` : "") + zone;
-  return `<div class="conv">${b.fil.map((m, i) => bulle(m, i === b.fil.length - 1)).join("")}${zone}</div>`;
+  const sans = b.sans_reponse && b.statut !== "a_valider";
+  const zone = `<div class="bulle nous reponse${sans ? " sans" : ""}"><label class="f"><span>${b.nature === "post" ? "Post text" : "Your reply"}${sans ? " (not sent: like only)" : b.statut === "a_valider" ? " (draft)" : ""}${modifie ? ", edited" : ""}</span><textarea data-texte rows="3" ${fige ? "readonly" : ""} aria-label="Draft text">${esc(texte)}</textarea></label></div>`;
+  if (!b.fil?.length) return (b.contexte ? `<blockquote>${esc(b.contexte)}</blockquote>` : "") + coeurB(b) + zone;
+  return `<div class="conv">${b.fil.map((m, i) => bulle(m, i === b.fil.length - 1, b)).join("")}${zone}</div>`;
 }
 // length counted like a sending script (a single line); over the draft's limit, Approve is refused
 const longueurB = t => t.split(/\s+/).filter(Boolean).join(" ").length;
@@ -560,6 +584,8 @@ async function reglages() {
     <div class="champ" title="Can be changed task by task."><div class="l">Engine for new tasks (when the sentence names none)</div><button class="btn choix" aria-haspopup="menu" aria-expanded="false" data-menu="moteur_defaut">${esc(libMoteur(mo, r.moteur_defaut || "agy-carbon"))}</button></div>
     <div class="champ" title="Failures and drafts to review; \u201cevery run\u201d is set per task."><div class="l">Notifications</div><div class="v">${S.etat.telegram ? "Telegram" : "Not connected"}</div></div>
     <div class="champ"><div class="l">Local models</div><div class="v">${mo.moteurs.filter(m => m.famille === "local").map(m => `<span title="${esc(m.libelle)}">${esc(m.libelle.replace(/ \(local\)$/, "").split(/[(,:]/)[0].trim())}</span> <span class="muted">(${m.charge ? "loaded" : "loaded on demand"})</span>`).join("<br>") || "llama-swap is not responding"}<small>${esc(r.local_url)}</small></div></div></div></section>`;
+  const liens = S.etat.liens || [];
+  if (liens.length) h += `<section class="hors-hub"><div class="head"><h2>Other tools</h2></div><div class="lignes">${liens.map(l => `<a class="ligne l-outil" href="${esc(l.url)}" target="_blank" rel="noopener"><div class="nom">${esc(l.nom)}</div><div class="cel">${esc(l.detail || "")}</div><div></div><div></div><div>↗</div></a>`).join("")}</div></section>`;
   return h;
 }
 
@@ -724,14 +750,18 @@ document.addEventListener("click", async e => {
     } catch (x) { toast(x.message, true); b.disabled = false; }
     return;
   }
-  if (["lancer", "pause", "reprendre"].includes(act)) {
+  if (["lancer", "pause", "reprendre", "hermes-pause", "hermes-reprendre"].includes(act)) {
     clearTimeout(b.t);
     const avant = b.dataset.libelle || b.innerHTML;
     annulerConfirmation(b); delete b.dataset.libelle;
     b.disabled = true; b.innerHTML = '<span class="rond"></span>';
     try {
       if (act === "lancer") { await api("/api/lancer", {id}); toast("Started: the run appears in a few seconds"); }
-      else {
+      else if (act.startsWith("hermes-")) {
+        const pause = act === "hermes-pause";
+        await api("/api/hermes/pause", {id, pause});
+        toast(pause ? "Hermes job paused" : "Hermes job resumed");
+      } else {
         await api("/api/pause", {id, pause: act === "pause"});
         toast(act === "pause" ? "Paused: the schedule no longer runs it" : "Resumed: scheduled again");
       }
@@ -751,16 +781,21 @@ async function actionBrouillon(b) {
     if (br) { t.value = br.propose; S.edits[carte.dataset.cle] = br.propose; t.dispatchEvent(new Event("input")); }
     return;
   }
+  if (action === "aimer" || action === "ne_plus_aimer") {   // the like: nothing else changes (the typed text stays)
+    try { await api("/api/brouillon", {tache, passage, id, action}); await charger(); router(); }
+    catch (x) { toast(x.message, true); b.disabled = false; }
+    return;
+  }
   b.disabled = true;
   try {
     await api("/api/brouillon", {tache, passage, id, action, texte: t.value});
     delete S.edits[carte.dataset.cle];
     const titre = $(".haut b", carte)?.textContent || "Draft";
-    const defaire = ["valider", "rejeter", "arreter"].includes(action) ? async () => {
+    const defaire = ["valider", "aimer_seul", "rejeter", "arreter"].includes(action) ? async () => {
       try { await api("/api/brouillon", {tache, passage, id, action: "remettre"}); toast(`\u201c${titre}\u201d back to review`); await charger(); router(); }
       catch (x) { toast(x.message, true); }
     } : null;
-    toast(`${{valider: "Approved", rejeter: "Rejected", arreter: "Conversation stopped, nothing more will be prepared for it", remettre: "Back to review", modifier: "Text saved"}[action]}: ${titre}`, false, defaire);
+    toast(`${{valider: "Approved", aimer_seul: "Approved as a like only", rejeter: "Rejected", arreter: "Conversation stopped, nothing more will be prepared for it", remettre: "Back to review", modifier: "Text saved"}[action]}: ${titre}`, false, defaire);
     await charger(); router();
   } catch (x) { toast(x.message, true); b.disabled = false; }
 }
@@ -788,7 +823,7 @@ document.addEventListener("focusout", () => setTimeout(suivreClavier, 0));
 addEventListener("resize", () => menu.placer?.());
 window.visualViewport?.addEventListener("resize", () => menu.placer?.());
 document.addEventListener("scroll", e => { if (menu.ouvert && !menu.ouvert.contains(e.target)) menu.placer?.(); }, true);
-addEventListener("hashchange", () => { fermerMenu(); router(); $("#vue").focus({preventScroll: true}); scrollTo(0, 0); });
+addEventListener("hashchange", () => { if (rediriger()) return; fermerMenu(); router(); $("#vue").focus({preventScroll: true}); scrollTo(0, 0); });
 addEventListener("focus", async () => { await charger(); router(true); });
 setInterval(async () => { if (document.visibilityState === "visible") { await charger(); router(true); } }, 10000);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});

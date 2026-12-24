@@ -19,6 +19,8 @@ import time
 import urllib.request
 from pathlib import Path
 
+import config
+import gpu
 import usage_limit
 
 OPENROUTER_FAVORIS = {"openrouter/deepseek/deepseek-v4.1-flash": "DeepSeek V4.1 Flash (OpenRouter)"}
@@ -42,7 +44,8 @@ AUTO = {
 
 def reglages() -> dict:
     d = {"lecture": "agy-hydrogen", "moteur_defaut": "agy-carbon",
-         "local_url": "http://127.0.0.1:8080", "local_defaut": ""}
+         "local_url": os.environ.get("ROUTINES_LOCAL_URL") or "http://127.0.0.1:8080",
+         "local_defaut": os.environ.get("ROUTINES_LOCAL_DEFAULT", "")}
     try:
         d.update(json.loads(REGLAGES.read_text()))
     except (OSError, ValueError):
@@ -72,7 +75,8 @@ def modeles_locaux() -> list[dict]:
         with urllib.request.urlopen(f"{url}/running", timeout=4) as r:
             for m in json.load(r).get("running") or []:
                 mid, cmd = m.get("model"), m.get("cmd") or ""
-                if mid and "--embedding" not in cmd and m.get("state", "ready") == "ready":
+                if (mid and "--embedding" not in cmd and m.get("state", "ready") == "ready"
+                        and mid not in config.liste("ROUTINES_LOCAL_SKIP")):
                     charges[mid] = m.get("name") or mid
     except (OSError, ValueError):
         return []
@@ -112,8 +116,15 @@ class LimiteClaude(RuntimeError):
 
 
 def local_charge() -> str:
-    """Engine key of the model already loaded in llama-swap ("local:<id>"), empty if none."""
-    return next((f"local:{m['id']}" for m in modeles_locaux() if m["charge"]), "")
+    """Engine key of the model already loaded in llama-swap ("local:<id>"), empty if none or if the GPU is reserved.
+    ROUTINES_AUTO_MODELS limits which loaded models count; ROUTINES_LOCAL_SELECTOR, a llama-swap alias that always
+    answers with the loaded one, is then used instead of its name."""
+    if not gpu.local_dispo()[0]:
+        return ""
+    permis = config.liste("ROUTINES_AUTO_MODELS")
+    mid = next((m["id"] for m in modeles_locaux() if m["charge"] and (not permis or m["id"] in permis)), "")
+    selecteur = os.environ.get("ROUTINES_LOCAL_SELECTOR", "")
+    return f"local:{selecteur or mid}" if mid else ""
 
 
 def resoudre(cle: str) -> str:
@@ -144,6 +155,9 @@ def libelle(cle: str) -> str:
         return CLAUDE[cle][0]
     if LOCAL_RX.match(cle or ""):
         mid = cle.split(":", 1)[1]
+        if mid and mid == os.environ.get("ROUTINES_LOCAL_SELECTOR"):   # the name of the model that will really answer
+            charge = next((m["nom"] for m in modeles_locaux() if m["charge"]), "")
+            return f"Local model ({charge})" if charge else "Local model (default when nothing is loaded)"
         return f"{mid} (local)"
     if cle in OPENROUTER_FAVORIS:
         return OPENROUTER_FAVORIS[cle]
@@ -188,6 +202,18 @@ def _lire_sortie_agy(out: str) -> dict | None:
 
 # ---- an agent that does the task --------------------------------------------------------------------------------------
 
+def cle_openrouter(dossier: Path) -> str:
+    """The key of the task's project when ROUTINES_OPENROUTER_KEY_GLOB names its file (searched from the task folder
+    upwards, e.g. "*-secrets/openrouter.env"), else OPENROUTER_API_KEY."""
+    motif = os.environ.get("ROUTINES_OPENROUTER_KEY_GLOB", "")
+    for d in [dossier, *dossier.parents] if motif else []:
+        for f in sorted(d.glob(motif)):
+            for l in f.read_text().splitlines():
+                if l.startswith("OPENROUTER_API_KEY="):
+                    return l.split("=", 1)[1].strip().strip('"')
+    return os.environ.get("OPENROUTER_API_KEY", "")
+
+
 def commande_agent(cle: str, consigne: str, dossier_passage: Path, env: dict, dossier_tache: Path):
     """(command, stdin, read(code, output) -> (text, cost in $, error))."""
     if cle in AGY:
@@ -231,6 +257,8 @@ def commande_agent(cle: str, consigne: str, dossier_passage: Path, env: dict, do
         return cmd, consigne, lire
     if OPENROUTER_RX.match(cle):
         cmd = [_bin("opencode"), "run", "--standalone", "--format", "json", "-m", cle]
+
+        env["OPENROUTER_API_KEY"] = cle_openrouter(dossier_tache)
 
         def lire(code, out):
             textes, cout = [], 0.0
@@ -326,7 +354,7 @@ def une_reponse(cle: str, systeme: str, texte: str, delai: float = 90) -> tuple[
             corps["chat_template_kwargs"] = {"enable_thinking": False}
             corps["reasoning_effort"] = "none"
         else:
-            cle_api = os.environ.get("OPENROUTER_API_KEY", "")
+            cle_api = cle_openrouter(Path(__file__).resolve().parent)
             if not cle_api:
                 raise RuntimeError("no OpenRouter key (OPENROUTER_API_KEY): choose Claude or the local model in Settings")
             entetes["Authorization"] = f"Bearer {cle_api}"

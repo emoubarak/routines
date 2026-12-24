@@ -26,6 +26,8 @@ from urllib.parse import parse_qs, urlparse
 
 ICI = Path(__file__).resolve().parent
 sys.path.insert(0, str(ICI))
+import config  # noqa: E402
+import hermes  # noqa: E402
 import ia  # noqa: E402
 import phrase  # noqa: E402
 import routines  # noqa: E402
@@ -36,7 +38,7 @@ TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=u
          ".webp": "image/webp", ".gif": "image/gif", ".mp4": "video/mp4", ".webm": "video/webm", ".pdf": "application/pdf", ".webmanifest": "application/manifest+json"}
 STATIQUE = {"/": "index.html", "/app.js": "app.js", "/theme.js": "theme.js", "/style.css": "style.css", "/apple-ui.css": "apple-ui.css",
             "/sw.js": "sw.js", "/manifest.webmanifest": "manifest.webmanifest", "/favicon.svg": "favicon.svg",
-            "/vendor/marked.min.js": "vendor/marked.min.js"}
+            "/fonts/Inter.woff2": "fonts/Inter.woff2", "/vendor/marked.min.js": "vendor/marked.min.js"}
 STATIQUE.update({f"/icons/{n}": f"icons/{n}" for n in ("icon-192.png", "icon-512.png", "maskable-192.png",
                                                         "maskable-512.png", "apple-touch-icon.png")})
 INVENTAIRE_TTL = 60
@@ -64,7 +66,7 @@ def inventaire(frais: bool = False) -> dict:
     except Exception:
         traceback.print_exc()
         if _inv["d"] is None:
-            _inv["d"] = {"minuteurs": [], "crontab": [], "agents": [], "lu": 0}
+            _inv["d"] = {"minuteurs": [], "crontab": [], "agents": [], "hermes": [], "lu": 0}
         _inv["t"] = time.time()
     finally:
         _inv_calcul.release()
@@ -82,6 +84,31 @@ def _rafraichir_en_fond() -> None:
         except Exception:
             traceback.print_exc()
         time.sleep(INVENTAIRE_TTL)
+
+
+def _liens() -> list[dict]:
+    """Links to your other tools, shown on the Settings page (ROUTINES_LINKS: {"links": [{nom, detail, url}]})."""
+    return [x for x in config.json_fichier("ROUTINES_LINKS").get("links", []) if str(x.get("url", "")).startswith("http")]
+
+
+_git_verrou = threading.Lock()
+
+
+def git_pousser(message: str, chemin: Path) -> None:
+    """ROUTINES_GIT_PUSH=1: a sheet created from the page is committed and pushed, in the repository that holds it."""
+    if os.environ.get("ROUTINES_GIT_PUSH") != "1":
+        return
+
+    def faire():
+        with _git_verrou:
+            try:
+                git = lambda *a, t=30: subprocess.run(["git", *a], cwd=chemin.parent, capture_output=True, text=True, timeout=t)
+                git("add", "--", chemin.name)
+                if git("commit", "-q", "-m", message, "--", chemin.name).returncode == 0 and git("remote").stdout.strip():
+                    git("push", "-q", "origin", "HEAD", t=60)
+            except Exception:
+                traceback.print_exc()
+    threading.Thread(target=faire, daemon=True).start()
 
 
 def etat(frais: bool = False) -> dict:
@@ -107,8 +134,9 @@ def etat(frais: bool = False) -> dict:
              or (j["statut"] in routines.ECHECS and j.get("debut", 0) > semaine)]
     return {"maintenant": time.time(), "taches": taches, "passages": envoi, "brouillons": brouillons,
             "autres": {"minuteurs": [m for m in inv["minuteurs"] if not m["notre"]], "crontab": inv["crontab"],
-                       "agents": inv["agents"]},
-            "inventaire_lu": inv["lu"], "telegram": routines._telegram() is not None,
+                       "agents": inv["agents"], "hermes": inv.get("hermes", [])},
+            "inventaire_lu": inv["lu"], "liens": _liens(),
+            "natures": dict(routines.TRADUCTIONS.get("natures", [])), "telegram": routines._telegram() is not None,
             "compteurs": {"a_valider": sum(b["statut"] == "a_valider" for b in brouillons),
                           "en_cours": sum(j["statut"] == "en_cours" for j in pas),
                           "echecs7": sum(j["statut"] in routines.ECHECS and j.get("debut", 0) > semaine for j in pas),
@@ -194,7 +222,10 @@ class Page(BaseHTTPRequestHandler):
             if u.path in STATIQUE:
                 f = WEB / STATIQUE[u.path]
                 cache = "no-cache" if f.suffix in (".html", ".js", ".css", ".webmanifest") else "max-age=86400"
-                return self._envoyer(200, f.read_bytes(), TYPES.get(f.suffix, "application/octet-stream"), cache)
+                corps = f.read_bytes()
+                if u.path == "/theme.js":
+                    corps = f"const HUB = {json.dumps(os.environ.get('ROUTINES_FRAME', ''))};\n".encode() + corps
+                return self._envoyer(200, corps, TYPES.get(f.suffix, "application/octet-stream"), cache)
             if u.path == "/api/media":
                 return self._media(routines.fichier_media(q.get("tache", ""), q.get("p", ""), q.get("f", "")))
             if u.path == "/api/etat":
@@ -262,6 +293,8 @@ class Page(BaseHTTPRequestHandler):
                 if hors:
                     raise routines.Refus(f"field not allowed from the page: {', '.join(hors)} (a command or a folder is added through a task file in the repository)")
                 f = dict(f0)
+                if "moteur" in f:
+                    f["moteur"] = routines.ALIAS.get(f["moteur"], f["moteur"])
                 if f.get("moteur") == "script":
                     raise routines.Refus("a \u201cscript\u201d task is added through a task file in the repository, not from the page")
                 if f.get("projet") and f["projet"] not in phrase.projets():
@@ -271,10 +304,17 @@ class Page(BaseHTTPRequestHandler):
                 if isinstance(f.get("delai_max"), str) and f["delai_max"].isdigit():
                     f["delai_max"] = int(f["delai_max"])
                 ident = phrase.id_libre(str(f.get("nom", "")))   # derived from the final name, not from the model's proposal
-                routines.ecrire_fiche(ident, f)
+                chemin = routines.ecrire_fiche(ident, f)
                 faits = routines.appliquer()
                 inventaire(frais=True)
+                git_pousser(f"Routines: new task \"{f.get('nom', ident)}\"", chemin)
                 return self._json({"ok": True, "id": ident, "faits": faits})
+            if u == "/api/hermes/pause":
+                refus = hermes.pause(str(d.get("id", "")), bool(d.get("pause")))
+                if refus:
+                    raise routines.Refus(refus)
+                inventaire(frais=True)
+                return self._json({"ok": True})
             if u == "/api/reglages":
                 ch = {}
                 for k in ("lecture", "moteur_defaut"):

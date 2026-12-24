@@ -15,6 +15,7 @@ import unittest
 from pathlib import Path
 
 RACINE = Path(__file__).resolve().parent.parent
+os.environ["ROUTINES_CONFIG"] = os.devnull
 sys.path.insert(0, str(RACINE))
 import routines  # noqa: E402
 

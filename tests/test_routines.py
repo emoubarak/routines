@@ -16,6 +16,7 @@ import urllib.request
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
+os.environ["ROUTINES_CONFIG"] = os.devnull
 TMP = Path(tempfile.mkdtemp(prefix="routines-tests-"))
 for k, sous in (("ROUTINES_TACHES", "taches"), ("ROUTINES_DONNEES", "donnees"), ("ROUTINES_UNITES", "unites"),
                 ("ROUTINES_REGLAGES", "reglages.json")):

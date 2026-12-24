@@ -9,3 +9,12 @@ function couleurBarre() {
   });
 }
 couleurBarre();
+// Framed by a hub page (ROUTINES_FRAME, given as HUB by the server): class in-hub, and the hub sets the theme.
+if (HUB && window.top !== window) document.documentElement.classList.add("in-hub");
+addEventListener("message", e => {
+  if (e.origin !== HUB || !e.data || e.data.hub !== "theme") return;
+  const t = e.data.theme;
+  if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
+  couleurBarre();
+});
+if (HUB && window.top !== window) parent.postMessage({hub: "ready"}, HUB);
