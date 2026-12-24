@@ -24,6 +24,20 @@ class Off(unittest.TestCase):
         self.assertFalse(core._likeable({"ref": "a|fbc|1"}))
 
 
+class NoEngine(unittest.TestCase):
+    def test_apply_refuses_only_when_a_timer_is_at_stake(self):
+        units = TMP / "no-engine-units"
+        units.mkdir()
+        asleep = {"id": "a", "engine": "sonnet", "active": False}
+        with mock.patch.object(engines, "configured", lambda: False), mock.patch.object(core, "UNITS_DIR", units):
+            core._refuse_apply([asleep])                                   # a first install: nothing to schedule
+            with self.assertRaises(core.Refused):
+                core._refuse_apply([{**asleep, "active": True}])
+            (units / f"{core.PREFIX}a.timer").write_text(core.MARKERS[0])  # timers exist: never remove them blindly
+            with self.assertRaises(core.Refused):
+                core._refuse_apply([asleep])
+
+
 class Settings(unittest.TestCase):
     def test_instance_file(self):
         f = TMP / "instance.env"

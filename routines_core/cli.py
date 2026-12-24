@@ -1,4 +1,4 @@
-"""The command line. Common verbs adapted from the workyard template of standalone tools."""
+"""The command line. Common verbs adapted from the saddlery template of standalone tools."""
 from __future__ import annotations
 
 import argparse

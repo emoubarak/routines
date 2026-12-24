@@ -101,7 +101,7 @@ def read_sheet(path: Path) -> dict:
     d.setdefault("waiting", "")
     d.setdefault("retries", 1)       # a new attempt after a failure, a timeout or an interruption
     d.setdefault("retry_minutes", 20)   # minutes before that attempt
-    d.setdefault("after_max", 90)     # minutes to wait for the tasks listed in `apres`
+    d.setdefault("after_max", 90)     # minutes to wait for the tasks listed in `after`
     d["file"] = str(path)
     return d
 
@@ -1340,7 +1340,7 @@ def _process(cmd: list[str], cwd: Path, env: dict, log, limit_s: int, stdin_text
 
 
 
-# ---- upstream tasks: `apres` = wait for the tasks whose work this one summarises or uses ----------------------------
+# ---- upstream tasks: `after` = wait for the tasks whose work this one summarises or uses ----------------------------
 
 UPSTREAM_WINDOW = 6 * 3600   # an upstream run counts if it started less than 6 h ago
 
@@ -1371,7 +1371,7 @@ def _upstream_state(ident: str) -> tuple[bool, str]:
 
 
 def _wait_upstream(t: dict, log) -> str:
-    """Wait (30 s between reads, `apres_max` minutes at most) for the tasks in `apres` to finish, retries included.
+    """Wait (30 s between reads, `after_max` minutes at most) for the tasks in `after` to finish, retries included.
     Returns the text given to the AI: what finished, what failed, what is still running. Nothing is hidden on expiry."""
     if not t.get("after"):
         return ""
