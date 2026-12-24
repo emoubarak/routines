@@ -176,8 +176,8 @@ usage limit.
 | `OPENROUTER_API_KEY` | needed by OpenRouter engines |
 
 Engine for reading sentences, default engine and llama-swap address (default `http://127.0.0.1:8080`) are in
-`~/.config/routines/reglages.json`; the first two can be changed in Settings. The service file does not set any of the
-variables above: add `Environment=` lines to it if you need them. Timers run with the defaults of your user manager.
+`~/.config/routines/reglages.json`; the first two can be changed in Settings. The service file only sets `HOST` and `PORT`; put the
+others in the instance file below, which the server, the timers and the command line all read.
 
 ## Tests
 

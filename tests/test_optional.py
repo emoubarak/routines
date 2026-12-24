@@ -57,6 +57,22 @@ class Repair(unittest.TestCase):
         self.assertEqual((TMP / "terminals").read_text().count("fix broken"), 1)
 
 
+class Fallback(unittest.TestCase):
+    def test_selector_takes_over_when_nothing_is_loaded(self):
+        with mock.patch.object(ia, "local_charge", lambda: ""):
+            self.assertEqual(ia.local_repli(), "")
+            with mock.patch.dict(os.environ, {"ROUTINES_LOCAL_SELECTOR": "any"}):
+                self.assertEqual(ia.local_repli(), "local:any")
+                with mock.patch.object(gpu, "local_dispo", lambda: (False, "busy")):
+                    self.assertEqual(ia.local_repli(), "")
+
+    def test_fixed_by_the_repairing_run(self):
+        runs = [{"tache": "t", "passage": "a", "statut": "echec", "debut": 1},
+                {"tache": "t", "passage": "b", "statut": "ok", "debut": 2, "par": "reparation", "a_verifier": 1},
+                {"tache": "t", "passage": "c", "statut": "ok", "debut": 3}]
+        self.assertEqual(routines.regler_alertes(runs)[0]["regle_par"]["passage"], "b")
+
+
 class Accounts(unittest.TestCase):
     def test_account_from_the_ref(self):
         d = TMP / "acc"

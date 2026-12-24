@@ -336,3 +336,4 @@ details.note[open] summary{margin-bottom:6px}
 @media (hover:hover) and (pointer:fine){.coeur:not(:disabled):hover{color:#ff2d55}}
 .bulle.reponse.sans{opacity:.5}
 @media (max-width:760px){.in-hub .side{justify-content:flex-end}}
+.brouillon details.infos summary{font-size:13px;cursor:pointer}

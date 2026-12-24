@@ -139,7 +139,7 @@ def comprendre(phrase: str, moteur: str | None = None) -> dict:
     if not fiche["quand"]:
         av.append("no time found in the sentence: please choose one")
     m = str(d.get("moteur") or "").strip()
-    if m == "browser-agents":
+    if routines.ALIAS.get(m, m) == "browser-agents":   # the model may still answer an older name
         fiche["moteur"] = "browser-agents"
         p = str(d.get("profil") or "").strip()
         if p in prf:

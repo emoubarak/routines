@@ -127,6 +127,13 @@ def local_charge() -> str:
     return f"local:{selecteur or mid}" if mid else ""
 
 
+def local_repli() -> str:
+    """Local engine that takes over a task when the subscription limit is hit: the loaded model, else the selector
+    alias (ROUTINES_LOCAL_SELECTOR, llama-swap loads it on demand) when the GPU is free; empty otherwise."""
+    selecteur = os.environ.get("ROUTINES_LOCAL_SELECTOR", "")
+    return local_charge() or (f"local:{selecteur}" if selecteur and gpu.local_dispo()[0] else "")
+
+
 def resoudre(cle: str) -> str:
     """"auto" becomes "local:<loaded model>" when llama-swap has one ready (never loads one), else "agy-carbon".
     Any other key is returned unchanged."""

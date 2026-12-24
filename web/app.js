@@ -509,11 +509,19 @@ function bulle(m, derniere, b) {
   const long = !derniere && m.texte.length > 280;
   return `<div class="bulle ${m.de === "nous" ? "nous" : "eux"}${derniere ? " cible" : ""}"><div class="qui">${esc(tete)}</div><div class="txt${long ? " replie" : ""}"${long ? ' role="button" tabindex="0" aria-expanded="false" title="Show the whole message"' : ""}><span class="c">${esc(m.texte)}</span></div>${derniere && b ? coeurB(b) : ""}</div>`;
 }
+// what the context says beyond the bubbles: the lines that only repeat a message of the thread are left out
+function detailsB(b) {
+  let c = b.contexte || "";
+  for (const m of b.fil) if (m.texte) c = c.split(m.texte).join("\u0000");
+  const reste = c.split("\n").filter(l => !/\u0000"?\s*$/.test(l) && l !== "Conversation:").join("\n").split("\u0000").join("…").trim();
+  return reste ? `<details class="infos"><summary class="muted">Details</summary><blockquote>${esc(reste)}</blockquote></details>` : "";
+}
 function conversationB(b, texte, fige, modifie) {
   const sans = b.sans_reponse && b.statut !== "a_valider";
   const zone = `<div class="bulle nous reponse${sans ? " sans" : ""}"><label class="f"><span>${b.nature === "post" ? "Post text" : "Your reply"}${sans ? " (not sent: like only)" : b.statut === "a_valider" ? " (draft)" : ""}${modifie ? ", edited" : ""}</span><textarea data-texte rows="3" ${fige ? "readonly" : ""} aria-label="Draft text">${esc(texte)}</textarea></label></div>`;
   if (!b.fil?.length) return (b.contexte ? `<blockquote>${esc(b.contexte)}</blockquote>` : "") + coeurB(b) + zone;
-  return `<div class="conv">${b.fil.map((m, i) => bulle(m, i === b.fil.length - 1, b)).join("")}${zone}</div>`;
+  return `<div class="conv">${b.fil.map((m, i) => bulle(m, i === b.fil.length - 1, b)).join("")}${zone}</div>`
+    + detailsB(b);
 }
 // length counted like a sending script (a single line); over the draft's limit, Approve is refused
 const longueurB = t => t.split(/\s+/).filter(Boolean).join(" ").length;

@@ -466,11 +466,12 @@ def regler_alertes(pas: list[dict]) -> list[dict]:
                 j["regle"] = "masque"
             elif dernier_ok.get(j.get("tache", ""), 0) > j.get("debut", 0):
                 j["regle"] = "resolu"
-                # which run settled it, for "Fixed" on the page: the first clean success
+                # which run settled it, for "Fixed" on the page: the successful run of the repairing agent if any (even if it
+                # left something to check, settled by hand since), else the first clean success
                 apres = sorted((o for o in oks[j.get("tache", "")] if o.get("debut", 0) > j.get("debut", 0)),
                                key=lambda o: o.get("debut", 0))
                 net = next(o for o in apres if not o.get("a_verifier"))
-                ok = net
+                ok = next((o for o in apres if o.get("par") == "reparation" and o.get("debut", 0) <= net.get("debut", 0)), net)
                 j["regle_par"] = {"passage": ok.get("passage"), "debut": ok.get("debut"), "par": ok.get("par")}
             elif j.get("arret_pc") and dernier.get(j.get("tache", ""), 0) > j.get("debut", 0):
                 # cut by a reboot and restarted by rattraper(): only the restarted run may raise an alert
@@ -1332,7 +1333,8 @@ def _limite_du_script(d: Path) -> dict | None:
 
 
 def _limite_claude(t, d, journal, lim: dict, cout) -> dict:
-    """The subscription's usage limit was reached: the local model at once if the engine is "auto" and one is loaded,
+    """The subscription's usage limit was reached: the local model at once if the engine is "auto" and one is loaded (or
+    ROUTINES_LOCAL_SELECTOR names one to load on demand) and the GPU is free,
     otherwise status "limite": relaunched after the reset."""
     journal.write(f"Claude usage limit reached: {lim['message']} (resumes around {lim['heure']})\n")
     # what was written before the limit is set aside: the task is redone in full (fallback or relaunch), with no
@@ -1341,9 +1343,9 @@ def _limite_claude(t, d, journal, lim: dict, cout) -> dict:
         if (d / f).exists():
             (d / f).replace(d / f.replace(".", "-avant-limite.", 1))
             journal.write(f"{f} written before the limit kept aside as {f.replace('.', '-avant-limite.', 1)}\n")
-    local = ia.local_charge() if t.get("_auto") and not t.get("_repli") else ""
+    local = ia.local_repli() if t.get("_auto") and not t.get("_repli") else ""
     if local:
-        journal.write("switching to the loaded local model now (auto engine fallback)\n")
+        journal.write("switching to the local model now (auto engine fallback)\n")
         reste = int(t["delai_max"]) * 60 - (time.monotonic() - t.get("_t0", time.monotonic()))
         res = _executer({**t, "moteur": local, "apres": [], "_repli": True,
                          "delai_max": max(1, int(reste // 60))}, d, journal)   # the run's time limit, not a new one

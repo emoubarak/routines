@@ -153,7 +153,7 @@ class LimiteDansUnPassage(Base):
         self.assertEqual(j["statut"], "ok")
         self.assertEqual(j["repli"], "local:some-model")
         self.assertIn("run by the local model instead", j["resume"])
-        self.assertIn("switching to the loaded local model now", j["journal"])
+        self.assertIn("switching to the local model now", j["journal"])
         self.assertIn("local answer", j["resultat"])
         self.assertNotIn("--par limite", appels())
 
