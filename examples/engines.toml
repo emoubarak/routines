@@ -1,0 +1,140 @@
+# Engine entries ready to copy into your config (see docs/engines.md). None is active by default.
+# Keys below: the engine key a task sheet names (engine = "sonnet"); a `match` entry covers a family of keys.
+reading_engine = "agy-hydrogen"
+default_engine = "agy-carbon"
+engine_aliases = { "strata-ou-agy" = "auto", "strata-ou-sonnet" = "auto" }
+
+[favorites]
+"openrouter/deepseek/deepseek-v4.1-flash" = "DeepSeek V4.1 Flash (OpenRouter)"
+
+# the first available engine; "@local-loaded" = the model llama-swap already holds, "@local-selector" = its alias
+[engines.auto]
+label = "Local model if loaded, otherwise Antigravity Carbon"
+type = "fallback"
+family = "local"
+order = ["@local-loaded", "agy-carbon"]
+on_limit = ["@local-loaded", "@local-selector"]
+answer_on_limit = ["@local-loaded"]
+
+# ---- Antigravity CLI --------------------------------------------------------------------------------------------------
+# `command` runs a task with its tools and permission prompts skipped. `answer_command` reads one sentence with every
+# tool refused, from an empty folder.
+[engines.agy-hydrogen]
+label = "Antigravity · Gemini 4 Hydrogen"
+family = "agy"
+listed = true
+subscription = true
+parser = "agy-stream"
+stdin = "agy-stream"
+command = ["agy", "--input-format", "stream-json", "--output-format", "stream-json", "--dangerously-skip-permissions",
+    "--add-dir", "{run_dir}", "--settings", '{"trustedWorkspaces": [{task_dir_json}, {run_dir_json}]}',
+    "--model", "gemini-4-hydrogen-low"]
+answer_stdin = "agy-stream"
+answer_cwd = "empty"
+answer_env = { AGY_BRIDGE = "0" }
+answer_command = ["agy", "--input-format", "stream-json", "--output-format", "stream-json", "--disable-slash-commands",
+    "--settings", '{"trustedWorkspaces": [{empty_dir_json}], "permissions": {"deny": ["command(*)", "write_file(*)", "read_file(*)", "mcp(*)", "read_url(*)", "execute_url(*)", "download_url(*)"]}}',
+    "--model", "gemini-4-hydrogen-low"]
+
+[engines.agy-hydrogen.answer_files]
+".agents/hooks.json" = '''{"deny-all": {"PreToolUse": [{"matcher": ".*", "hooks": [{"type": "command", "command": "printf '{\"decision\":\"deny\",\"reason\":\"text-only: tools disabled\"}\\n'"}]}]}}'''
+
+[engines.agy-carbon]
+label = "Antigravity · Gemini 4 Carbon"
+family = "agy"
+listed = true
+subscription = true
+parser = "agy-stream"
+stdin = "agy-stream"
+command = ["agy", "--input-format", "stream-json", "--output-format", "stream-json", "--dangerously-skip-permissions",
+    "--add-dir", "{run_dir}", "--settings", '{"trustedWorkspaces": [{task_dir_json}, {run_dir_json}]}',
+    "--model", "gemini-4-carbon-medium"]
+answer_stdin = "agy-stream"
+answer_cwd = "empty"
+answer_env = { AGY_BRIDGE = "0" }
+answer_command = ["agy", "--input-format", "stream-json", "--output-format", "stream-json", "--disable-slash-commands",
+    "--settings", '{"trustedWorkspaces": [{empty_dir_json}], "permissions": {"deny": ["command(*)", "write_file(*)", "read_file(*)", "mcp(*)", "read_url(*)", "execute_url(*)", "download_url(*)"]}}',
+    "--model", "gemini-4-carbon-medium"]
+
+[engines.agy-carbon.answer_files]
+".agents/hooks.json" = '''{"deny-all": {"PreToolUse": [{"matcher": ".*", "hooks": [{"type": "command", "command": "printf '{\"decision\":\"deny\",\"reason\":\"text-only: tools disabled\"}\\n'"}]}]}}'''
+
+[engines.agy-neon]
+label = "Antigravity · Gemini 4 Neon"
+family = "agy"
+listed = true
+subscription = true
+parser = "agy-stream"
+stdin = "agy-stream"
+command = ["agy", "--input-format", "stream-json", "--output-format", "stream-json", "--dangerously-skip-permissions",
+    "--add-dir", "{run_dir}", "--settings", '{"trustedWorkspaces": [{task_dir_json}, {run_dir_json}]}',
+    "--model", "gemini-4-neon-high"]
+answer_stdin = "agy-stream"
+answer_cwd = "empty"
+answer_env = { AGY_BRIDGE = "0" }
+answer_command = ["agy", "--input-format", "stream-json", "--output-format", "stream-json", "--disable-slash-commands",
+    "--settings", '{"trustedWorkspaces": [{empty_dir_json}], "permissions": {"deny": ["command(*)", "write_file(*)", "read_file(*)", "mcp(*)", "read_url(*)", "execute_url(*)", "download_url(*)"]}}',
+    "--model", "gemini-4-neon-high"]
+
+[engines.agy-neon.answer_files]
+".agents/hooks.json" = '''{"deny-all": {"PreToolUse": [{"matcher": ".*", "hooks": [{"type": "command", "command": "printf '{\"decision\":\"deny\",\"reason\":\"text-only: tools disabled\"}\\n'"}]}]}}'''
+
+# ---- Claude Code CLI ----------------------------------------------------------------------------------------------------
+
+[engines.haiku]
+label = "Claude Haiku 5.5 (subscription)"
+family = "claude"
+subscription = true
+parser = "claude-json"
+command = ["claude", "-p", "--output-format", "json", "--dangerously-skip-permissions", "--add-dir", "{run_dir}", "--model", "claude-haiku-5-5", "--effort", "low"]
+# no tools, no settings, no MCP, from the temporary folder (no project instructions are read there)
+answer_cwd = "tmp"
+answer_command = ["claude", "-p", "--output-format", "json", "--tools", "", "--setting-sources", "", "--strict-mcp-config",
+    "--no-session-persistence", "--system-prompt", "{system}", "--model", "claude-haiku-5-5", "--effort", "low"]
+
+[engines.sonnet]
+label = "Claude Sonnet 5.5 (subscription)"
+family = "claude"
+subscription = true
+parser = "claude-json"
+command = ["claude", "-p", "--output-format", "json", "--dangerously-skip-permissions", "--add-dir", "{run_dir}", "--model", "claude-sonnet-5-5"]
+# no tools, no settings, no MCP, from the temporary folder (no project instructions are read there)
+answer_cwd = "tmp"
+answer_command = ["claude", "-p", "--output-format", "json", "--tools", "", "--setting-sources", "", "--strict-mcp-config",
+    "--no-session-persistence", "--system-prompt", "{system}", "--model", "claude-sonnet-5-5"]
+
+[engines.opus]
+label = "Claude Opus 5.5 (subscription)"
+family = "claude"
+subscription = true
+parser = "claude-json"
+command = ["claude", "-p", "--output-format", "json", "--dangerously-skip-permissions", "--add-dir", "{run_dir}", "--model", "claude-opus-5-5"]
+# no tools, no settings, no MCP, from the temporary folder (no project instructions are read there)
+answer_cwd = "tmp"
+answer_command = ["claude", "-p", "--output-format", "json", "--tools", "", "--setting-sources", "", "--strict-mcp-config",
+    "--no-session-persistence", "--system-prompt", "{system}", "--model", "claude-opus-5-5"]
+
+# ---- local models: llama-swap, tasks done by the pi agent --------------------------------------------------------------
+[engines.local]
+label = "{model} (local)"
+match = '^local:(?P<model>[\w.\-]+)$'
+prefix = "local:"
+family = "local"
+local = true
+free = true
+parser = "text"
+command = ["pi", "--mode", "text", "-p", "--no-session", "--model", "llama-swap/{model}"]
+answer_url = "{local_url}/v1"
+answer_body = { temperature = 0, max_tokens = 3000, reasoning_effort = "none", chat_template_kwargs = { enable_thinking = false } }
+
+# ---- OpenRouter, tasks done by the opencode agent ----------------------------------------------------------------------
+[engines.openrouter]
+label = "{model} (OpenRouter)"
+match = '^openrouter/(?P<model>[\w.\-]+/[\w.\-:~]+)$'
+family = "openrouter"
+parser = "opencode-json"
+command = ["opencode", "run", "--standalone", "--format", "json", "-m", "{key}"]
+api_key_env = "OPENROUTER_API_KEY"
+# api_key_glob = "*-secrets/openrouter.env"   # a key per project, searched from the task folder upwards
+answer_url = "https://openrouter.ai/api/v1"
+answer_body = { temperature = 0, max_tokens = 3000, reasoning = { enabled = false } }

@@ -1,0 +1,9 @@
+#!/usr/bin/env python3
+"""routines: scheduled tasks for one person on one Linux machine, run by systemd user timers."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from routines_core import cli  # noqa: E402
+
+sys.exit(cli.main(sys.argv[1:]))

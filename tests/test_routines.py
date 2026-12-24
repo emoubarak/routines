@@ -15,106 +15,91 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-ROOT_DIR = Path(__file__).resolve().parent.parent
-os.environ["ROUTINES_CONFIG"] = os.devnull
-TMP = Path(tempfile.mkdtemp(prefix="routines-tests-"))
-for k, sous in (("ROUTINES_TACHES", "taches"), ("ROUTINES_DONNEES", "donnees"), ("ROUTINES_UNITES", "unites"),
-                ("ROUTINES_REGLAGES", "reglages.json")):
-    os.environ[k] = str(TMP / sous)
-(TMP / "taches").mkdir()
-FAUX = TMP / "systemctl"
-FAUX.write_text(f"#!/bin/sh\necho \"$@\" >> {TMP}/appels\ncase \"$*\" in *is-enabled*) echo disabled;; *list-timers*) echo '[]';; esac\nexit 0\n")
-FAUX.chmod(0o755)
-os.environ["ROUTINES_SYSTEMCTL"] = str(FAUX)
-FAUX_RUN = TMP / "systemd-run"
-FAUX_RUN.write_text(f"#!/bin/sh\necho \"$@\" >> {TMP}/appels-run\nexit 0\n")
-FAUX_RUN.chmod(0o755)
-os.environ["ROUTINES_SYSTEMD_RUN"] = str(FAUX_RUN)
-os.environ["ROUTINES_BROWSER_AGENTS"] = str(TMP / "no-agents")
-os.environ["ROUTINES_PROJECTS"] = str(TMP / "projects")
-os.environ["ROUTINES_TELEGRAM_ENV"] = str(TMP / "no-telegram.env")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _env  # noqa: E402
+
+ROOT_DIR = _env.ROOT
+TMP = _env.set_up()
 sys.path.insert(0, str(ROOT_DIR))
-import ia  # noqa: E402
-import phrase  # noqa: E402
-import routines  # noqa: E402
-import serveur  # noqa: E402
+from routines_core import cli as command_line  # noqa: E402
+from routines_core import core, engines, sentence, server  # noqa: E402
 
 
 def tearDownModule():
     shutil.rmtree(TMP, ignore_errors=True)
 
 
-def fiche(ident, texte):
-    (TMP / "taches" / f"{ident}.toml").write_text(texte)
+def sheet(ident, text):
+    (TMP / "taches" / f"{ident}.toml").write_text(text)
 
 
 class Quand(unittest.TestCase):
     def test_anglais(self):
-        self.assertEqual(routines.quand("mon 10:30")["texte"], "every Monday at 10:30")
-        self.assertEqual(routines.quand("Mon..Fri 9:00")["texte"], "Monday to Friday at 09:00")
-        self.assertEqual(routines.quand("*-*-01 07:00")["texte"], "on the 1st of each month at 07:00")
-        self.assertEqual(routines.quand("*-*-22 07:00")["texte"], "on the 22nd of each month at 07:00")
-        self.assertEqual(routines.quand("hourly")["texte"], "every hour on the hour")
-        self.assertEqual(routines.quand("Mon,Thu 12:00")["texte"], "every Monday and Thursday at 12:00")
-        self.assertEqual(routines.quand("Sat,Sun 09:00")["texte"], "every Saturday and Sunday at 09:00")
-        self.assertEqual(routines.quand("*-*-* 00/3:20")["texte"], "every 3 h, at minute 20")
-        self.assertEqual(routines.quand("*:00/15")["texte"], "every 15 min")
-        self.assertEqual(routines.quand("*-03-14 07:00")["texte"], "every year on 14 March at 07:00")
-        self.assertEqual(routines.en_anglais("*-*-* 00/1:00:00"), "every hour")
-        self.assertEqual(routines.en_anglais("*-*-* *:00/1:00"), "every minute")
-        self.assertEqual(len(routines.quand("daily", 3)["prochains"]), 3)
+        self.assertEqual(core.when("mon 10:30")["text"], "every Monday at 10:30")
+        self.assertEqual(core.when("Mon..Fri 9:00")["text"], "Monday to Friday at 09:00")
+        self.assertEqual(core.when("*-*-01 07:00")["text"], "on the 1st of each month at 07:00")
+        self.assertEqual(core.when("*-*-22 07:00")["text"], "on the 22nd of each month at 07:00")
+        self.assertEqual(core.when("hourly")["text"], "every hour on the hour")
+        self.assertEqual(core.when("Mon,Thu 12:00")["text"], "every Monday and Thursday at 12:00")
+        self.assertEqual(core.when("Sat,Sun 09:00")["text"], "every Saturday and Sunday at 09:00")
+        self.assertEqual(core.when("*-*-* 00/3:20")["text"], "every 3 h, at minute 20")
+        self.assertEqual(core.when("*:00/15")["text"], "every 15 min")
+        self.assertEqual(core.when("*-03-14 07:00")["text"], "every year on 14 March at 07:00")
+        self.assertEqual(core.in_english("*-*-* 00/1:00:00"), "every hour")
+        self.assertEqual(core.in_english("*-*-* *:00/1:00"), "every minute")
+        self.assertEqual(len(core.when("daily", 3)["next_runs"]), 3)
 
     def test_refus(self):
-        with self.assertRaises(routines.Refus):
-            routines.quand("n'importe quoi")
+        with self.assertRaises(core.Refused):
+            core.when("n'importe quoi")
         for piege in ("--version", "--help", "daily\nOnCalendar=hourly", ["daily"]):
-            with self.assertRaises(routines.Refus):
-                routines.quand(piege)
+            with self.assertRaises(core.Refused):
+                core.when(piege)
 
     def test_listes_d_heures_sans_erreur(self):
-        self.assertEqual(routines.quand("*-*-* 09,18:00")["texte"], "every day at 09:00 and 18:00")
-        self.assertIsInstance(routines.quand("*:00,30")["texte"], str)   # rare form: returned as is, never an error
-        self.assertEqual(routines.en_anglais("*-*-* 09,xx:00"), "*-*-* 09,xx:00")
+        self.assertEqual(core.when("*-*-* 09,18:00")["text"], "every day at 09:00 and 18:00")
+        self.assertIsInstance(core.when("*:00,30")["text"], str)   # rare form: returned as is, never an error
+        self.assertEqual(core.in_english("*-*-* 09,xx:00"), "*-*-* 09,xx:00")
 
 
 class Fiches(unittest.TestCase):
     def test_verifier(self):
-        fiche("bonne", 'nom = "Good"\nquand = "daily"\nmoteur = "haiku"\nconsigne = "do it"\n')
-        self.assertEqual(routines.verifier(routines.fiche("bonne")), [])
-        fiche("bad", 'nom = "M"\nquand = "never-ish"\nmoteur = "gpt-99"\n')
-        pb = " ".join(routines.verifier(routines.fiche("bad")))
-        self.assertIn("unknown engine", pb)
-        self.assertIn("not readable by systemd", pb)
+        sheet("bonne", 'nom = "Good"\nquand = "daily"\nmoteur = "haiku"\nconsigne = "do it"\n')
+        self.assertEqual(core.check_sheet(core.sheet("bonne")), [])
+        sheet("bad", 'nom = "M"\nquand = "never-ish"\nmoteur = "gpt-99"\n')
+        problems = " ".join(core.check_sheet(core.sheet("bad")))
+        self.assertIn("unknown engine", problems)
+        self.assertIn("not readable by systemd", problems)
 
     def test_types_et_dossiers(self):
-        fiche("types", 'nom = "T"\nquand = ["daily"]\nmoteur = 5\nsortie = ["x"]\ndelai_max = true\n')
-        pb = " ".join(routines.verifier(routines.fiche("types")))
-        for champ in ("quand", "moteur", "sortie", "delai_max"):
-            self.assertIn(champ, pb)
-        fiche("sans-projet", 'nom = "P"\nquand = "daily"\nmoteur = "haiku"\nconsigne = "c"\nprojet = "nobody/nothing"\n')
-        self.assertIn("project not found", " ".join(routines.verifier(routines.fiche("sans-projet"))))
-        routines.appliquer()   # broken sheets do not stop apply
-        self.assertTrue(any(t["id"] == "types" and t["problemes"] for t in routines.vue_taches([])))
+        sheet("types", 'nom = "T"\nquand = ["daily"]\nmoteur = 5\nsortie = ["x"]\ndelai_max = true\n')
+        problems = " ".join(core.check_sheet(core.sheet("types")))
+        for field in ("when", "engine", "output", "time_limit"):
+            self.assertIn(field, problems)
+        sheet("sans-projet", 'nom = "P"\nquand = "daily"\nmoteur = "haiku"\nconsigne = "c"\nprojet = "nobody/nothing"\n')
+        self.assertIn("project not found", " ".join(core.check_sheet(core.sheet("sans-projet"))))
+        core.apply()   # broken sheets do not stop apply
+        self.assertTrue(any(t["id"] == "types" and t["problems"] for t in core.task_views([])))
 
     def test_ecrire_refuse_l_injection(self):
-        for nom in ("ligne\nmoteur = \"script\"", "a\x00b"):
-            with self.assertRaises(routines.Refus):
-                routines.ecrire_fiche("injection", {"nom": nom, "quand": "daily", "moteur": "haiku", "consigne": "c"})
+        for name in ("ligne\nmoteur = \"script\"", "a\x00b"):
+            with self.assertRaises(core.Refused):
+                core.write_sheet("injection", {"name": name, "when": "daily", "engine": "haiku", "instructions": "c"})
         self.assertFalse((TMP / "taches" / "injection.toml").exists())
 
     def test_ecrire_relire(self):
-        p = routines.ecrire_fiche("ecrite", {"nom": "Written “here”", "quand": "Mon *-*-* 10:30", "moteur": "local:qwen3.8-flash-next",
-                                             "consigne": "ligne 1\nligne \"2\"", "sortie": "brouillons", "delai_max": 12})
-        t = routines.lire_fiche(p)
-        self.assertEqual(t["consigne"], 'ligne 1\nligne "2"')
-        self.assertEqual(t["nom"], "Written “here”")
-        self.assertEqual(t["delai_max"], 12)
-        with self.assertRaises(routines.Refus):
-            routines.ecrire_fiche("ecrite", {"nom": "x"})
-        with self.assertRaises(routines.Refus):
-            routines.ecrire_fiche("../evasion", {"nom": "x"})
-        with self.assertRaises(routines.Refus):
-            routines.ecrire_fiche("sans-heure", {"nom": "x", "moteur": "haiku", "consigne": "c"})
+        p = core.write_sheet("ecrite", {"name": "Written “here”", "when": "Mon *-*-* 10:30", "engine": "local:qwen3.8-flash-next",
+                                             "instructions": "ligne 1\nligne \"2\"", "output": "brouillons", "time_limit": 12})
+        t = core.read_sheet(p)
+        self.assertEqual(t["instructions"], 'ligne 1\nligne "2"')
+        self.assertEqual(t["name"], "Written “here”")
+        self.assertEqual(t["time_limit"], 12)
+        with self.assertRaises(core.Refused):
+            core.write_sheet("ecrite", {"name": "x"})
+        with self.assertRaises(core.Refused):
+            core.write_sheet("../evasion", {"name": "x"})
+        with self.assertRaises(core.Refused):
+            core.write_sheet("sans-heure", {"name": "x", "engine": "haiku", "instructions": "c"})
 
     def test_appliquer_ne_touche_que_les_siennes(self):
         u = TMP / "unites"
@@ -122,8 +107,8 @@ class Fiches(unittest.TestCase):
         (u / "autre.timer").write_text("[Timer]\n")
         (u / "routine-orpheline.timer").write_text("# Generated by routines\n")
         (u / "routine-a-la-main.timer").write_text("# written by someone\n")
-        fiche("planifiee", 'nom = "P"\nquand = "daily"\nmoteur = "haiku"\nconsigne = "c"\n')
-        routines.appliquer()
+        sheet("planifiee", 'nom = "P"\nquand = "daily"\nmoteur = "haiku"\nconsigne = "c"\n')
+        core.apply()
         self.assertTrue((u / "routine-planifiee.timer").exists())
         self.assertIn("OnCalendar=daily", (u / "routine-planifiee.timer").read_text())
         self.assertFalse((u / "routine-orpheline.timer").exists())
@@ -136,84 +121,84 @@ class Passages(unittest.TestCase):
         script = TMP / "script.py"
         script.write_text("import json,os\nd=os.environ['ROUTINES_PASSAGE']\nprint('bonjour')\n"
                           "json.dump([{'titre':'Reply to @a','texte':'merci','lien':'javascript:x'},{'texte':''}],open(d+'/brouillons.json','w'))\n")
-        fiche("scr", f'nom = "Script"\nquand = "daily"\nmoteur = "script"\ncommande = ["python3", "-I", "{script}"]\nsortie = "brouillons"\n')
-        self.assertEqual(routines.lancer("scr"), 0)
-        j = routines.passages("scr")[0]
-        self.assertEqual(j["statut"], "ok")
-        self.assertEqual(j["brouillons"], 1)
-        p = routines.passage("scr", j["passage"])
-        self.assertIn("bonjour", p["resultat"])
-        b = p["brouillons"][0]
-        self.assertEqual(b["lien"], "")   # only an http(s) link passes
-        routines.changer_brouillon("scr", j["passage"], b["id"], "valider", "merci beaucoup")
-        b2 = routines.passage("scr", j["passage"])["brouillons"][0]
-        self.assertEqual((b2["statut"], b2["texte"], b2["propose"]), ("valide", "merci beaucoup", "merci"))
-        with self.assertRaises(routines.Refus):
-            routines.changer_brouillon("scr", j["passage"], b["id"], "valider", "   ")
+        sheet("scr", f'nom = "Script"\nquand = "daily"\nmoteur = "script"\ncommande = ["python3", "-I", "{script}"]\nsortie = "brouillons"\n')
+        self.assertEqual(core.launch("scr"), 0)
+        j = core.runs("scr")[0]
+        self.assertEqual(j["status"], "ok")
+        self.assertEqual(j["drafts"], 1)
+        p = core.run("scr", j["run"])
+        self.assertIn("bonjour", p["result"])
+        b = p["drafts"][0]
+        self.assertEqual(b["link"], "")   # only an http(s) link passes
+        core.change_draft("scr", j["run"], b["id"], "valider", "merci beaucoup")
+        b2 = core.run("scr", j["run"])["drafts"][0]
+        self.assertEqual((b2["status"], b2["text"], b2["proposed"]), ("valide", "merci beaucoup", "merci"))
+        with self.assertRaises(core.Refused):
+            core.change_draft("scr", j["run"], b["id"], "valider", "   ")
 
     def test_medias_du_post(self):
         script = TMP / "script-medias.py"
         script.write_text("import json,os\nd=os.environ['ROUTINES_PASSAGE']\nos.mkdir(d+'/medias')\nopen(d+'/medias/a.jpg','w').write('img')\n"
                           "os.symlink('/etc/hostname',d+'/medias/lien.jpg')\n"
                           "json.dump([{'texte':'x','medias':['a.jpg','../passage.json','lien.jpg',3,'x.html']}],open(d+'/brouillons.json','w'))\n")
-        fiche("med", f'nom = "Med"\nquand = "daily"\nmoteur = "script"\ncommande = ["python3", "-I", "{script}"]\nsortie = "brouillons"\n')
-        self.assertEqual(routines.lancer("med"), 0)
-        p = routines.passages("med")[0]["passage"]
-        self.assertEqual(routines.passage("med", p)["brouillons"][0]["medias"], ["a.jpg", "lien.jpg"])
-        self.assertEqual(routines.fichier_media("med", p, "a.jpg").read_text(), "img")
+        sheet("med", f'nom = "Med"\nquand = "daily"\nmoteur = "script"\ncommande = ["python3", "-I", "{script}"]\nsortie = "brouillons"\n')
+        self.assertEqual(core.launch("med"), 0)
+        p = core.runs("med")[0]["run"]
+        self.assertEqual(core.run("med", p)["drafts"][0]["media"], ["a.jpg", "lien.jpg"])
+        self.assertEqual(core.media_file("med", p, "a.jpg").read_text(), "img")
         for n in ("lien.jpg", "../passage.json", "absent.jpg", "x.html"):
-            with self.assertRaises(routines.Refus):
-                routines.fichier_media("med", p, n)
-        self.assertEqual(routines.changer_brouillon("med", p, "1", "valider", "y")["medias"], ["a.jpg", "lien.jpg"])
+            with self.assertRaises(core.Refused):
+                core.media_file("med", p, n)
+        self.assertEqual(core.change_draft("med", p, "1", "valider", "y")["media"], ["a.jpg", "lien.jpg"])
 
     def test_limite_refuse_la_validation(self):
         script = TMP / "script-limite.py"
         script.write_text("import json,os\nd=os.environ['ROUTINES_PASSAGE']\n"
                           "json.dump([{'texte':'x'*12,'limite':10},{'texte':'ok','limite':True}],open(d+'/brouillons.json','w'))\n")
-        fiche("lim", f'nom = "Lim"\nquand = "daily"\nmoteur = "script"\ncommande = ["python3", "-I", "{script}"]\nsortie = "brouillons"\n')
-        self.assertEqual(routines.lancer("lim"), 0)
-        j = routines.passages("lim")[0]
-        b1, b2 = routines.passage("lim", j["passage"])["brouillons"]
-        self.assertEqual((b1.get("limite"), "limite" in b2), (10, False))   # a boolean is not a limit
-        with self.assertRaises(routines.Refus):
-            routines.changer_brouillon("lim", j["passage"], "1", "valider")
-        with self.assertRaises(routines.Refus):   # edited text still too long: nothing is saved
-            routines.changer_brouillon("lim", j["passage"], "1", "valider", "y  " * 6)
-        self.assertEqual(routines.passage("lim", j["passage"])["brouillons"][0]["statut"], "a_valider")
-        self.assertEqual(routines.changer_brouillon("lim", j["passage"], "1", "valider", "assez  \n co")["statut"], "valide")
+        sheet("lim", f'nom = "Lim"\nquand = "daily"\nmoteur = "script"\ncommande = ["python3", "-I", "{script}"]\nsortie = "brouillons"\n')
+        self.assertEqual(core.launch("lim"), 0)
+        j = core.runs("lim")[0]
+        b1, b2 = core.run("lim", j["run"])["drafts"]
+        self.assertEqual((b1.get("limit"), "limit" in b2), (10, False))   # a boolean is not a limit
+        with self.assertRaises(core.Refused):
+            core.change_draft("lim", j["run"], "1", "valider")
+        with self.assertRaises(core.Refused):   # edited text still too long: nothing is saved
+            core.change_draft("lim", j["run"], "1", "valider", "y  " * 6)
+        self.assertEqual(core.run("lim", j["run"])["drafts"][0]["status"], "a_valider")
+        self.assertEqual(core.change_draft("lim", j["run"], "1", "valider", "assez  \n co")["status"], "valide")
 
     def test_arreter_la_conversation(self):
         script = TMP / "script-arret.py"
         script.write_text("import json,os\nd=os.environ['ROUTINES_PASSAGE']\n"
                           "json.dump([{'texte':'merci','ref':'c|ttc|abc'},{'texte':'non','ref':'c|ttc|def'}],open(d+'/brouillons.json','w'))\n")
-        fiche("arr", f'nom = "Arr"\nquand = "daily"\nmoteur = "script"\ncommande = ["python3", "-I", "{script}"]\nsortie = "brouillons"\n')
-        self.assertEqual(routines.lancer("arr"), 0)
-        j = routines.passages("arr")[0]
-        b = routines.changer_brouillon("arr", j["passage"], "1", "arreter")
-        self.assertEqual((b["statut"], b.get("arrete")), ("rejete", True))
-        arretes = lambda: sorted(x["ref"] for x in routines.brouillons_tous() if x["tache"] == "arr" and x.get("arrete"))  # noqa: E731
+        sheet("arr", f'nom = "Arr"\nquand = "daily"\nmoteur = "script"\ncommande = ["python3", "-I", "{script}"]\nsortie = "brouillons"\n')
+        self.assertEqual(core.launch("arr"), 0)
+        j = core.runs("arr")[0]
+        b = core.change_draft("arr", j["run"], "1", "arreter")
+        self.assertEqual((b["status"], b.get("stopped")), ("rejete", True))
+        arretes = lambda: sorted(x["ref"] for x in core.all_drafts() if x["task"] == "arr" and x.get("stopped"))  # noqa: E731
         self.assertEqual(arretes(), ["c|ttc|abc"])
-        routines.changer_brouillon("arr", j["passage"], "1", "remettre")
+        core.change_draft("arr", j["run"], "1", "remettre")
         self.assertEqual(arretes(), [])
-        self.assertEqual(routines.passage("arr", j["passage"])["brouillons"][0]["statut"], "a_valider")
+        self.assertEqual(core.run("arr", j["run"])["drafts"][0]["status"], "a_valider")
 
     def test_publier_seulement_un_valide(self):
         script = TMP / "script2.py"
         script.write_text("import json,os\nd=os.environ['ROUTINES_PASSAGE']\n"
                           "json.dump([{'texte':'merci','ref':'yt:abc'},{'texte':'non'}],open(d+'/brouillons.json','w'))\n")
-        fiche("pub", f'nom = "Pub"\nquand = "daily"\nmoteur = "script"\ncommande = ["python3", "-I", "{script}"]\nsortie = "brouillons"\n')
-        self.assertEqual(routines.lancer("pub"), 0)
-        j = routines.passages("pub")[0]
-        b1, b2 = routines.passage("pub", j["passage"])["brouillons"]
+        sheet("pub", f'nom = "Pub"\nquand = "daily"\nmoteur = "script"\ncommande = ["python3", "-I", "{script}"]\nsortie = "brouillons"\n')
+        self.assertEqual(core.launch("pub"), 0)
+        j = core.runs("pub")[0]
+        b1, b2 = core.run("pub", j["run"])["drafts"]
         self.assertEqual(b1["ref"], "yt:abc")
-        with self.assertRaises(routines.Refus):   # to review: refused
-            routines.marquer_publie("pub", j["passage"], b1["id"])
-        routines.changer_brouillon("pub", j["passage"], b1["id"], "valider")
-        routines.marquer_publie("pub", j["passage"], b1["id"], "https://x.example/c")
-        b = routines.passage("pub", j["passage"])["brouillons"][0]
-        self.assertEqual((b["statut"], b["lien"], b["ref"]), ("publie", "https://x.example/c", "yt:abc"))
-        with self.assertRaises(routines.Refus):   # published: no longer editable
-            routines.changer_brouillon("pub", j["passage"], b1["id"], "rejeter")
+        with self.assertRaises(core.Refused):   # to review: refused
+            core.mark_published("pub", j["run"], b1["id"])
+        core.change_draft("pub", j["run"], b1["id"], "valider")
+        core.mark_published("pub", j["run"], b1["id"], "https://x.example/c")
+        b = core.run("pub", j["run"])["drafts"][0]
+        self.assertEqual((b["status"], b["link"], b["ref"]), ("publie", "https://x.example/c", "yt:abc"))
+        with self.assertRaises(core.Refused):   # published: no longer editable
+            core.change_draft("pub", j["run"], b1["id"], "rejeter")
 
     def test_attente_et_rejeter_en_ligne_de_commande(self):
         import contextlib
@@ -221,16 +206,16 @@ class Passages(unittest.TestCase):
         script = TMP / "script3.py"
         script.write_text("import json,os\nd=os.environ['ROUTINES_PASSAGE']\n"
                           "json.dump([{'texte':'a','ref':'r1'},{'texte':'b','ref':'r2'},{'texte':'c','ref':'r3'}],open(d+'/brouillons.json','w'))\n")
-        fiche("att", f'nom = "Att"\nquand = "daily"\nmoteur = "script"\ncommande = ["python3", "-I", "{script}"]\nsortie = "brouillons"\n')
-        self.assertEqual(routines.lancer("att"), 0)
-        p = routines.passages("att")[0]["passage"]
-        routines.changer_brouillon("att", p, "2", "valider")
-        routines.changer_brouillon("att", p, "3", "rejeter")
+        sheet("att", f'nom = "Att"\nquand = "daily"\nmoteur = "script"\ncommande = ["python3", "-I", "{script}"]\nsortie = "brouillons"\n')
+        self.assertEqual(core.launch("att"), 0)
+        p = core.runs("att")[0]["run"]
+        core.change_draft("att", p, "2", "valider")
+        core.change_draft("att", p, "3", "rejeter")
 
         def cli(*a):
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
-                code = routines.main(list(a))
+                code = command_line.main(list(a))
             return code, out.getvalue()
         code, out = cli("attente", "att")
         self.assertEqual(code, 0)
@@ -239,178 +224,178 @@ class Passages(unittest.TestCase):
         self.assertEqual((code, json.loads(out)["statut"]), (0, "rejete"))
         self.assertEqual([b["ref"] for b in json.loads(cli("attente", "att")[1])], ["r1"])
         self.assertEqual(json.loads(cli("valides", "att")[1]), [])
-        routines.changer_brouillon("att", p, "1", "valider")
-        routines.marquer_publie("att", p, "1")
+        core.change_draft("att", p, "1", "valider")
+        core.mark_published("att", p, "1")
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(cli("rejeter", "att", p, "1")[0], 1)   # published: refused, nothing changes
-        self.assertEqual(routines.passage("att", p)["brouillons"][0]["statut"], "publie")
+        self.assertEqual(core.run("att", p)["drafts"][0]["status"], "publie")
 
     def test_reessai_apres_echec(self):
         (TMP / "appels-run").unlink(missing_ok=True)
-        fiche("rate", 'nom = "Failing"\nquand = "daily"\nmoteur = "script"\ncommande = ["false"]\nreessais = 1\nreessai_min = 7\n')
-        self.assertEqual(routines.lancer("rate"), 1)
+        sheet("rate", 'nom = "Failing"\nquand = "daily"\nmoteur = "script"\ncommande = ["false"]\nreessais = 1\nreessai_min = 7\n')
+        self.assertEqual(core.launch("rate"), 1)
         appels = (TMP / "appels-run").read_text()
         self.assertIn("--on-active=7m", appels)
         self.assertIn("lancer rate --par reessai", appels)
-        self.assertEqual(routines.passages("rate")[0]["reessai_min"], 7)
+        self.assertEqual(core.runs("rate")[0]["retry_minutes"], 7)
         (TMP / "appels-run").unlink()
-        self.assertEqual(routines.lancer("rate", "reessai"), 1)   # the new attempt fails too: no other (reessais = 1)
+        self.assertEqual(core.launch("rate", "reessai"), 1)   # the new attempt fails too: no other (reessais = 1)
         self.assertFalse((TMP / "appels-run").exists())
-        self.assertIsNone(routines.passages("rate")[0].get("reessai_min"))
-        self.assertIn("No more automatic retries", routines.message(routines.fiche("rate"), routines.passages("rate")[0]))
+        self.assertIsNone(core.runs("rate")[0].get("retry_minutes"))
+        self.assertIn("No more automatic retries", core.message(core.sheet("rate"), core.runs("rate")[0]))
 
     def test_pas_de_reessai_si_zero_ou_ok(self):
         (TMP / "appels-run").unlink(missing_ok=True)
-        fiche("zero", 'nom = "Zero"\nquand = "daily"\nmoteur = "script"\ncommande = ["false"]\nreessais = 0\n')
-        fiche("bon", 'nom = "Bon"\nquand = "daily"\nmoteur = "script"\ncommande = ["true"]\n')
-        routines.lancer("zero")
-        routines.lancer("bon")
+        sheet("zero", 'nom = "Zero"\nquand = "daily"\nmoteur = "script"\ncommande = ["false"]\nreessais = 0\n')
+        sheet("bon", 'nom = "Bon"\nquand = "daily"\nmoteur = "script"\ncommande = ["true"]\n')
+        core.launch("zero")
+        core.launch("bon")
         self.assertFalse((TMP / "appels-run").exists())
 
     def test_rattraper_les_interrompus(self):
         (TMP / "appels-run").unlink(missing_ok=True)
-        fiche("coupee", 'nom = "Cut"\nquand = "daily"\nmoteur = "script"\ncommande = ["true"]\n')
-        d = routines.dossier_passages("coupee") / "20990101-000000"
+        sheet("coupee", 'nom = "Cut"\nquand = "daily"\nmoteur = "script"\ncommande = ["true"]\n')
+        d = core.runs_dir("coupee") / "20990101-000000"
         d.mkdir(parents=True)
-        (d / "passage.json").write_text(json.dumps({"tache": "coupee", "passage": d.name, "statut": "interrompu",
-                                                     "debut": time.time() - 600, "nom": "Cut"}))
-        self.assertIn("coupee", routines.rattraper())
+        (d / "run.json").write_text(json.dumps({"task": "coupee", "run": d.name, "status": "interrompu",
+                                                     "started": time.time() - 600, "name": "Cut"}))
+        self.assertIn("coupee", core.catch_up())
         self.assertIn("lancer coupee --par rattrapage", (TMP / "appels-run").read_text())
 
     def test_auto_engine(self):
-        self.assertFalse(ia.moteur_inconnu("auto"))
-        before = ia.modeles_locaux
+        self.assertFalse(engines.unknown_engine("auto"))
+        before = engines.local_models
         try:
-            ia.modeles_locaux = lambda: [{"id": "some-model", "nom": "x", "charge": True}]
-            self.assertEqual(ia.resoudre("auto"), "local:some-model")
-            ia.modeles_locaux = lambda: [{"id": "some-model", "nom": "x", "charge": False}]
-            self.assertEqual(ia.resoudre("auto"), "agy-carbon")   # not loaded: never loaded on demand
-            self.assertEqual(ia.resoudre("haiku"), "haiku")
+            engines.local_models = lambda: [{"id": "some-model", "name": "x", "loaded": True}]
+            self.assertEqual(engines.resolve("auto"), "local:some-model")
+            engines.local_models = lambda: [{"id": "some-model", "name": "x", "loaded": False}]
+            self.assertEqual(engines.resolve("auto"), "agy-carbon")   # not loaded: never loaded on demand
+            self.assertEqual(engines.resolve("haiku"), "haiku")
         finally:
-            ia.modeles_locaux = before
+            engines.local_models = before
 
     def test_brouillons_bruts_ne_cassent_rien(self):
-        d = routines.dossier_passages("brut") / "20260102-030405"
+        d = core.runs_dir("brut") / "20260102-030405"
         d.mkdir(parents=True)
-        (d / "passage.json").write_text(json.dumps({"tache": "brut", "passage": "20260102-030405", "nom": "B", "debut": 5,
-                                                    "statut": "interrompu"}))
-        (d / "brouillons.json").write_text(json.dumps([{"texte": "a", "statut": "valide"}, {"id": "1/x", "texte": "b"},
-                                                       "not an object", {"texte": "c", "statut": "publie", "id": "1"}]))
-        lot = [b for b in routines.brouillons_tous() if b["tache"] == "brut"]
-        self.assertEqual(sorted(b["id"] for b in lot), ["1", "2", "4"])          # numbers = rank, never duplicated
-        self.assertTrue(all(b["statut"] == "a_valider" for b in lot))            # the agent approves nothing itself
-        routines.changer_brouillon("brut", "20260102-030405", "4", "valider")   # killed run: cleaned at the first action
-        self.assertTrue(json.loads((d / "passage.json").read_text())["brouillons_normalises"])
-        self.assertEqual([b["statut"] for b in routines.passage("brut", "20260102-030405")["brouillons"]], ["a_valider", "a_valider", "valide"])
-        routines.changer_brouillon("brut", "20260102-030405", "1", "rejeter", "")   # rejecting an emptied text is allowed
+        (d / "run.json").write_text(json.dumps({"task": "brut", "run": "20260102-030405", "name": "B", "started": 5,
+                                                    "status": "interrompu"}))
+        (d / "brouillons.json").write_text(json.dumps([{"text": "a", "status": "valide"}, {"id": "1/x", "text": "b"},
+                                                       "not an object", {"text": "c", "status": "publie", "id": "1"}]))
+        batch = [b for b in core.all_drafts() if b["task"] == "brut"]
+        self.assertEqual(sorted(b["id"] for b in batch), ["1", "2", "4"])          # numbers = rank, never duplicated
+        self.assertTrue(all(b["status"] == "a_valider" for b in batch))            # the agent approves nothing itself
+        core.change_draft("brut", "20260102-030405", "4", "valider")   # killed run: cleaned at the first action
+        self.assertTrue(json.loads((d / "run.json").read_text())["drafts_normalized"])
+        self.assertEqual([b["status"] for b in core.run("brut", "20260102-030405")["drafts"]], ["a_valider", "a_valider", "valide"])
+        core.change_draft("brut", "20260102-030405", "1", "rejeter", "")   # rejecting an emptied text is allowed
 
     def test_brouillons_d_un_passage_en_cours_caches(self):
-        d = routines.dossier_passages("encours") / "20260102-030405"
+        d = core.runs_dir("encours") / "20260102-030405"
         d.mkdir(parents=True)
-        (d / "passage.json").write_text(json.dumps({"tache": "encours", "passage": "20260102-030405", "nom": "E", "debut": 5,
-                                                    "statut": "en_cours", "pid": os.getpid(), "boot": routines._boot_id(),
-                                                    "pid_debut": routines._debut_processus(os.getpid())}))
+        (d / "run.json").write_text(json.dumps({"task": "encours", "run": "20260102-030405", "name": "E", "started": 5,
+                                                    "status": "en_cours", "pid": os.getpid(), "boot": core._boot_id(),
+                                                    "pid_started": core._process_start(os.getpid())}))
         (d / "brouillons.json").write_text('[{"texte": "x"}]')
-        self.assertFalse([b for b in routines.brouillons_tous() if b["tache"] == "encours"])
-        with self.assertRaises(routines.Refus):
-            routines.changer_brouillon("encours", "20260102-030405", "1", "valider")
+        self.assertFalse([b for b in core.all_drafts() if b["task"] == "encours"])
+        with self.assertRaises(core.Refused):
+            core.change_draft("encours", "20260102-030405", "1", "valider")
 
     def test_numero_repris_apres_reboot(self):
-        j = {"statut": "en_cours", "pid": os.getpid(), "boot": "un-autre-demarrage", "pid_debut": routines._debut_processus(os.getpid())}
-        self.assertEqual(routines._vivant(j)["statut"], "interrompu")
-        j = {"statut": "en_cours", "pid": os.getpid(), "boot": routines._boot_id(), "pid_debut": "1"}
-        self.assertEqual(routines._vivant(j)["statut"], "interrompu")
-        j = {"statut": "en_cours", "pid": os.getpid(), "boot": routines._boot_id(), "pid_debut": routines._debut_processus(os.getpid())}
-        self.assertEqual(routines._vivant(j)["statut"], "en_cours")
+        j = {"status": "en_cours", "pid": os.getpid(), "boot": "un-autre-demarrage", "pid_started": core._process_start(os.getpid())}
+        self.assertEqual(core._alive(j)["status"], "interrompu")
+        j = {"status": "en_cours", "pid": os.getpid(), "boot": core._boot_id(), "pid_started": "1"}
+        self.assertEqual(core._alive(j)["status"], "interrompu")
+        j = {"status": "en_cours", "pid": os.getpid(), "boot": core._boot_id(), "pid_started": core._process_start(os.getpid())}
+        self.assertEqual(core._alive(j)["status"], "en_cours")
 
     def test_notifier_jamais_garde_les_brouillons(self):
         envoyes = []
-        avant = routines._telegram
-        routines._telegram = lambda: ("jeton", "chat")
-        vrai = routines.urllib.request.urlopen
+        before = core._telegram
+        core._telegram = lambda: ("jeton", "chat")
+        vrai = core.urllib.request.urlopen
         class R:
             status = 200
             def __enter__(s): return s
             def __exit__(s, *a): return False
             def read(s): return b'{"result": {"message_id": 7}}'
-        routines.urllib.request.urlopen = lambda url, corps, timeout: envoyes.append(corps) or R()
-        avant_msgs, routines.MESSAGES = routines.MESSAGES, Path(tempfile.mkdtemp()) / "telegram.json"
-        avant_don, routines.DONNEES = routines.DONNEES, routines.MESSAGES.parent
+        core.urllib.request.urlopen = lambda url, corps, timeout: envoyes.append(corps) or R()
+        avant_msgs, core.MESSAGES = core.MESSAGES, Path(tempfile.mkdtemp()) / "telegram.json"
+        avant_don, core.DATA = core.DATA, core.MESSAGES.parent
         try:
-            t = {"nom": "N", "notifier": "jamais"}
-            self.assertFalse(routines.notifier(t, {"statut": "echec", "tache": "n", "passage": "p", "resume": ""}))
-            self.assertTrue(routines.notifier(t, {"statut": "ok", "brouillons": 2, "tache": "n", "passage": "p"}))
+            t = {"name": "N", "notify": "jamais"}
+            self.assertFalse(core.notify(t, {"status": "echec", "task": "n", "run": "p", "summary": ""}))
+            self.assertTrue(core.notify(t, {"status": "ok", "drafts": 2, "task": "n", "run": "p"}))
             self.assertEqual(len(envoyes), 1)
         finally:
-            routines._telegram, routines.urllib.request.urlopen = avant, vrai
-            routines.MESSAGES, routines.DONNEES = avant_msgs, avant_don
+            core._telegram, core.urllib.request.urlopen = before, vrai
+            core.MESSAGES, core.DATA = avant_msgs, avant_don
 
     def test_message_traite_quitte_le_chat(self):
         import json as _j
         rac = Path(tempfile.mkdtemp())
-        avant = (routines.DONNEES, routines.MESSAGES, routines._jeton_bot, routines._api_telegram)
-        routines.DONNEES, routines.MESSAGES = rac, rac / "telegram.json"
+        before = (core.DATA, core.MESSAGES, core._bot_token, core._api_telegram)
+        core.DATA, core.MESSAGES = rac, rac / "telegram.json"
         appels = []
-        routines._jeton_bot = lambda: "jeton"
-        routines._api_telegram = lambda jeton, methode, corps: appels.append((methode, corps["message_id"])) or {}
+        core._bot_token = lambda: "jeton"
+        core._api_telegram = lambda token, method, corps: appels.append((method, corps["message_id"])) or {}
         try:
             d = rac / "passages" / "n" / "20261124-100000"
             d.mkdir(parents=True)
-            (d / "passage.json").write_text(_j.dumps({"statut": "ok", "tache": "n", "passage": "20261124-100000", "brouillons_normalises": True}))
-            (d / "brouillons.json").write_text(_j.dumps([{"id": "1", "texte": "a", "statut": "a_valider"}]))
-            routines._retenir_message({"tache": "n", "passage": "20261124-100000", "genre": "brouillons", "chat": "c", "mid": 1, "at": time.time()})
-            routines._retenir_message({"tache": "n", "passage": "20261124-100000", "genre": "brouillons", "chat": "c", "mid": 2, "at": time.time()})
+            (d / "run.json").write_text(_j.dumps({"status": "ok", "task": "n", "run": "20261124-100000", "drafts_normalized": True}))
+            (d / "brouillons.json").write_text(_j.dumps([{"id": "1", "text": "a", "status": "a_valider"}]))
+            core._remember_message({"task": "n", "run": "20261124-100000", "kind": "brouillons", "chat": "c", "mid": 1, "at": time.time()})
+            core._remember_message({"task": "n", "run": "20261124-100000", "kind": "brouillons", "chat": "c", "mid": 2, "at": time.time()})
             self.assertEqual(appels, [("deleteMessage", 1)])   # the newer one replaces the older
-            self.assertEqual(routines.balayer_telegram(), 0)   # one draft is still waiting
-            (d / "brouillons.json").write_text(_j.dumps([{"id": "1", "texte": "a", "statut": "valide"}]))
-            self.assertEqual(routines.balayer_telegram(), 1)
+            self.assertEqual(core.sweep_telegram(), 0)   # one draft is still waiting
+            (d / "brouillons.json").write_text(_j.dumps([{"id": "1", "text": "a", "status": "valide"}]))
+            self.assertEqual(core.sweep_telegram(), 1)
             self.assertEqual(appels[-1], ("deleteMessage", 2))
-            self.assertEqual(routines.balayer_telegram(), 0)
+            self.assertEqual(core.sweep_telegram(), 0)
         finally:
-            routines.DONNEES, routines.MESSAGES, routines._jeton_bot, routines._api_telegram = avant
+            core.DATA, core.MESSAGES, core._bot_token, core._api_telegram = before
 
     def test_no_alert_before_the_retry(self):
         sent = []
-        before = (routines._telegram, routines._api_telegram, routines.MESSAGES, routines.DONNEES)
+        before = (core._telegram, core._api_telegram, core.MESSAGES, core.DATA)
         root = Path(tempfile.mkdtemp())
-        routines.DONNEES, routines.MESSAGES = root, root / "telegram.json"
-        routines._telegram = lambda: ("token", "chat")
-        routines._api_telegram = lambda j, m, c: sent.append(c["text"]) or {"result": {"message_id": 9}}
+        core.DATA, core.MESSAGES = root, root / "telegram.json"
+        core._telegram = lambda: ("token", "chat")
+        core._api_telegram = lambda j, m, c: sent.append(c["text"]) or {"result": {"message_id": 9}}
         try:
-            t = {"nom": "N", "notifier": "echec"}
-            self.assertFalse(routines.notifier(t, {"statut": "echec", "tache": "n", "passage": "p1", "resume": "boom", "reessai_min": 20}))
+            t = {"name": "N", "notify": "echec"}
+            self.assertFalse(core.notify(t, {"status": "echec", "task": "n", "run": "p1", "summary": "boom", "retry_minutes": 20}))
             self.assertEqual(sent, [])
-            self.assertTrue(routines.notifier(t, {"statut": "echec", "tache": "n", "passage": "p2", "resume": "boom"}))
+            self.assertTrue(core.notify(t, {"status": "echec", "task": "n", "run": "p2", "summary": "boom"}))
             self.assertEqual(len(sent), 1)
         finally:
-            routines._telegram, routines._api_telegram, routines.MESSAGES, routines.DONNEES = before
+            core._telegram, core._api_telegram, core.MESSAGES, core.DATA = before
 
     def test_echec_et_delai(self):
-        fiche("rate", 'nom = "Failing"\nquand = "daily"\nmoteur = "script"\ncommande = ["sh", "-c", "echo oops >&2; exit 3"]\n')
-        self.assertEqual(routines.lancer("rate"), 1)
-        j = routines.passages("rate")[0]
-        self.assertEqual(j["statut"], "echec")
-        self.assertIn("code 3", j["resume"])
-        self.assertIn("oops", routines.passage("rate", j["passage"])["journal"])
+        sheet("rate", 'nom = "Failing"\nquand = "daily"\nmoteur = "script"\ncommande = ["sh", "-c", "echo oops >&2; exit 3"]\n')
+        self.assertEqual(core.launch("rate"), 1)
+        j = core.runs("rate")[0]
+        self.assertEqual(j["status"], "echec")
+        self.assertIn("code 3", j["summary"])
+        self.assertIn("oops", core.run("rate", j["run"])["log"])
 
     def test_en_cours_mort_dit_interrompu(self):
-        d = routines.dossier_passages("fantome") / "20260101-000000"
+        d = core.runs_dir("fantome") / "20260101-000000"
         d.mkdir(parents=True)
-        (d / "passage.json").write_text(json.dumps({"tache": "fantome", "passage": "20260101-000000", "nom": "F", "debut": 1,
-                                                    "statut": "en_cours", "pid": 999999}))
-        self.assertEqual(routines.passages("fantome")[0]["statut"], "interrompu")
+        (d / "run.json").write_text(json.dumps({"task": "fantome", "run": "20260101-000000", "name": "F", "started": 1,
+                                                    "status": "en_cours", "pid": 999999}))
+        self.assertEqual(core.runs("fantome")[0]["status"], "interrompu")
 
     def test_passage_refuse_les_chemins(self):
         for t, p in (("../x", "20260101-000000"), ("scr", "../../etc")):
-            with self.assertRaises(routines.Refus):
-                routines.passage(t, p)
+            with self.assertRaises(core.Refused):
+                core.run(t, p)
 
 
-def faux_passage(ident, horodatage, statut, debut, **plus):
-    d = routines.dossier_passages(ident) / horodatage
+def faux_passage(ident, stamp, statut, start, **extra_day):
+    d = core.runs_dir(ident) / stamp
     d.mkdir(parents=True, exist_ok=True)
-    (d / "passage.json").write_text(json.dumps({"tache": ident, "passage": horodatage, "nom": ident, "statut": statut,
-                                                "debut": debut, **plus}))
+    (d / "run.json").write_text(json.dumps({"task": ident, "run": stamp, "name": ident, "status": statut,
+                                                "started": start, **extra_day}))
 
 
 class Alertes(unittest.TestCase):
@@ -421,7 +406,7 @@ class Alertes(unittest.TestCase):
         faux_passage("alt-a", "20261118-190000", "ok", t - 2000)
         faux_passage("alt-b", "20261118-190000", "ok", t - 2000)
         faux_passage("alt-b", "20261118-191500", "delai", t - 1000)   # failure after the last success: stays open
-        r = {(j["tache"], j["passage"]): j.get("regle") for j in routines.regler_alertes(routines.passages())}
+        r = {(j["task"], j["run"]): j.get("settled") for j in core.settle_alerts(core.runs())}
         self.assertEqual(r[("alt-a", "20261118-184500")], "resolu")
         self.assertEqual(r[("alt-a", "20261118-184837")], "resolu")
         self.assertIsNone(r[("alt-b", "20261118-191500")])
@@ -430,78 +415,78 @@ class Alertes(unittest.TestCase):
     def test_echec_resolu_dit_quel_passage_l_a_regle(self):
         t = time.time()
         faux_passage("alt-f", "20261205-100000", "echec", t - 3000)
-        faux_passage("alt-f", "20261205-100318", "ok", t - 2800, par="page", a_verifier=1)
-        faux_passage("alt-f", "20261205-101500", "ok", t - 2000, par="minuteur")
-        j = routines.passage("alt-f", "20261205-100000")   # the run page knows it too
-        self.assertEqual(j["regle"], "resolu")
-        self.assertEqual(j["regle_par"], {"passage": "20261205-101500", "debut": t - 2000, "par": "minuteur"})
-        self.assertNotIn("regle", routines.passage("alt-f", "20261205-101500"))
+        faux_passage("alt-f", "20261205-100318", "ok", t - 2800, by="page", a_verifier=1)
+        faux_passage("alt-f", "20261205-101500", "ok", t - 2000, by="minuteur")
+        j = core.run("alt-f", "20261205-100000")   # the run page knows it too
+        self.assertEqual(j["settled"], "resolu")
+        self.assertEqual(j["settled_by"], {"run": "20261205-101500", "started": t - 2000, "by": "minuteur"})
+        self.assertNotIn("regle", core.run("alt-f", "20261205-101500"))
 
     def test_succes_qui_laisse_a_verifier_ne_regle_rien(self):
         t = time.time()
         faux_passage("alt-v", "20261119-100000", "echec", t - 3000)
         faux_passage("alt-v", "20261119-101500", "ok", t - 2000, a_verifier=1)
-        regle = lambda: next(j for j in routines.regler_alertes(routines.passages("alt-v"))  # noqa: E731
-                             if j["statut"] == "echec").get("regle")
-        self.assertIsNone(regle())
+        settled = lambda: next(j for j in core.settle_alerts(core.runs("alt-v"))  # noqa: E731
+                             if j["status"] == "echec").get("settled")
+        self.assertIsNone(settled())
         faux_passage("alt-v", "20261119-103000", "ok", t - 1000, a_verifier=0)
-        self.assertEqual(regle(), "resolu")
+        self.assertEqual(settled(), "resolu")
 
     def test_bilan_du_script(self):
         script = TMP / "bilan.py"
         script.write_text("import json,os\njson.dump({'a_verifier': 2}, open(os.environ['ROUTINES_PASSAGE']+'/bilan.json','w'))\n")
-        fiche("bil", f'nom = "Report"\nquand = "daily"\nmoteur = "script"\ncommande = ["python3", "-I", "{script}"]\n')
-        self.assertEqual(routines.lancer("bil"), 0)
-        self.assertEqual(routines.passages("bil")[0]["a_verifier"], 2)
+        sheet("bil", f'nom = "Report"\nquand = "daily"\nmoteur = "script"\ncommande = ["python3", "-I", "{script}"]\n')
+        self.assertEqual(core.launch("bil"), 0)
+        self.assertEqual(core.runs("bil")[0]["to_check"], 2)
 
     def test_masquer_et_remettre(self):
         faux_passage("alt-c", "20261119-080000", "echec", time.time())
-        regle = lambda: next(j for j in routines.regler_alertes(routines.passages("alt-c"))).get("regle")  # noqa: E731
-        self.assertIsNone(regle())
-        routines.masquer_alerte("alt-c", "20261119-080000")
-        self.assertEqual(regle(), "masque")
-        self.assertEqual(routines.passages("alt-c")[0]["statut"], "echec")   # still in the history
-        routines.masquer_alerte("alt-c", "20261119-080000", oui=False)
-        self.assertIsNone(regle())
+        settled = lambda: next(j for j in core.settle_alerts(core.runs("alt-c"))).get("settled")  # noqa: E731
+        self.assertIsNone(settled())
+        core.hide_alert("alt-c", "20261119-080000")
+        self.assertEqual(settled(), "masque")
+        self.assertEqual(core.runs("alt-c")[0]["status"], "echec")   # still in the history
+        core.hide_alert("alt-c", "20261119-080000", on=False)
+        self.assertIsNone(settled())
         for ident, h in (("alt-c", "20261119-090000"), ("../x", "20261119-080000"), ("alt-c", "../../etat")):
-            with self.assertRaises(routines.Refus):
-                routines.masquer_alerte(ident, h)
+            with self.assertRaises(core.Refused):
+                core.hide_alert(ident, h)
 
 
 class EnAnglais(unittest.TestCase):
     """The page and its messages are in English; stored values are shown in English."""
 
     def test_messages_telegram(self):
-        t = {"nom": "Report", "notifier": "toujours"}
-        m = routines.message(t, {"statut": "echec", "tache": "bilan", "passage": "p", "resume": "boom", "reessai_min": 5})
+        t = {"name": "Report", "notify": "toujours"}
+        m = core.message(t, {"status": "echec", "task": "bilan", "run": "p", "summary": "boom", "retry_minutes": 5})
         self.assertIn("failed", m)
         self.assertIn("Retrying in 5 min.", m)
         self.assertTrue(m.endswith("/#run/bilan/p"))
-        self.assertIn("1 draft to review", routines.message(t, {"statut": "ok", "tache": "bilan", "passage": "p", "brouillons": 1}))
-        deux = routines.message(t, {"statut": "ok", "tache": "bilan", "passage": "p", "brouillons": 2})
+        self.assertIn("1 draft to review", core.message(t, {"status": "ok", "task": "bilan", "run": "p", "drafts": 1}))
+        deux = core.message(t, {"status": "ok", "task": "bilan", "run": "p", "drafts": 2})
         self.assertIn("2 drafts to review", deux)
         self.assertTrue(deux.endswith("/#to-review"))
-        self.assertIn("Done.", routines.message(t, {"statut": "ok", "tache": "bilan", "passage": "p"}))
+        self.assertIn("Done.", core.message(t, {"status": "ok", "task": "bilan", "run": "p"}))
 
     def test_le_moteur_demande_de_l_anglais_sauf_pour_les_brouillons(self):
-        c = routines._consigne({"consigne": "Answer briefly, in another language", "sortie": "brouillons"}, Path("/x"))
-        self.assertIn("in English, in the file /x/resultat.md", c)
+        c = core._prompt({"instructions": "Answer briefly, in another language", "output": "brouillons"}, Path("/x"))
+        self.assertIn("in English, in the file /x/result.md", c)
         self.assertIn("even if the instructions above ask for another language", c)
         self.assertIn("never translate it to English", c)
-        self.assertNotIn("brouillons.json", routines._consigne({"consigne": "c", "sortie": "resultat"}, Path("/x")))
+        self.assertNotIn("drafts.json", core._prompt({"instructions": "c", "output": "resultat"}, Path("/x")))
 
     def test_libelles_des_moteurs(self):
-        self.assertEqual(ia.libelle("haiku"), "Claude Haiku 5.5 (subscription)")
-        self.assertEqual(ia.libelle("local:qwen3.8-flash-next"), "qwen3.8-flash-next (local)")
-        self.assertEqual(routines.SORTIES["resultat"], "A result to read")
+        self.assertEqual(engines.label("haiku"), "Claude Haiku 5.5 (subscription)")
+        self.assertEqual(engines.label("local:qwen3.8-flash-next"), "qwen3.8-flash-next (local)")
+        self.assertEqual(core.OUTPUTS["resultat"], "A result to read")
 
     def test_la_page_est_en_anglais(self):
         html = (ROOT_DIR / "web" / "index.html").read_text()
         self.assertIn('<html lang="en">', html)
         self.assertEqual(json.loads((ROOT_DIR / "web" / "manifest.webmanifest").read_text())["lang"], "en")
-        for fichier in ("index.html", "manifest.webmanifest", "sw.js"):   # no accented text in what the page shows
-            texte = re.sub(r"<!--.*?-->|^//.*$", "", (ROOT_DIR / "web" / fichier).read_text(), flags=re.S | re.M)
-            self.assertFalse(re.search(r"[éèêàçùûôîœ]", texte), fichier)
+        for file_name in ("index.html", "manifest.webmanifest", "sw.js"):   # no accented text in what the page shows
+            text = re.sub(r"<!--.*?-->|^//.*$", "", (ROOT_DIR / "web" / file_name).read_text(), flags=re.S | re.M)
+            self.assertFalse(re.search(r"[éèêàçùûôîœ]", text), file_name)
 
 
 class Phrase(unittest.TestCase):
@@ -509,55 +494,55 @@ class Phrase(unittest.TestCase):
 
     def setUp(self):
         self.vus = []
-        self.avant = (ia.une_reponse, ia.modeles_locaux, phrase.projets, phrase.profils_agents)
-        ia.modeles_locaux = lambda: []
-        phrase.projets, phrase.profils_agents = (lambda: ["acme/blog"]), (lambda: ["main-profile"])
+        self.before = (engines.answer, engines.local_models, sentence.project_list, sentence.agent_profiles)
+        engines.local_models = lambda: []
+        sentence.project_list, sentence.agent_profiles = (lambda: ["acme/blog"]), (lambda: ["main-profile"])
 
     def tearDown(self):
-        ia.une_reponse, ia.modeles_locaux, phrase.projets, phrase.profils_agents = self.avant
+        engines.answer, engines.local_models, sentence.project_list, sentence.agent_profiles = self.before
 
-    def lire(self, texte, reponse):
-        def faux(cle, systeme, contexte, delai=90):
-            self.vus.append((systeme, contexte))
-            return json.dumps(reponse), {"ms": 12, "cout": 0.0, "moteur": cle}
-        ia.une_reponse = faux
-        return phrase.comprendre(texte)
+    def parse(self, text, reponse):
+        def faux(key, system, context, limit_s=90):
+            self.vus.append((system, context))
+            return json.dumps(reponse), {"ms": 12, "cost": 0.0, "engine": key}
+        engines.answer = faux
+        return sentence.understand(text)
 
     def test_phrase_anglaise(self):
-        r = self.lire("every Monday at 11, summarise the channel stats and notify me",
-                      {"nom": "Weekly channel stats summary", "quand": "Mon *-*-* 11:00", "moteur": "", "consigne": "summarise the channel stats",
-                       "projet": "", "profil": "", "sites": [], "sortie": "resultat", "notifier": "toujours", "note": ""})
-        f = r["fiche"]
-        self.assertEqual((f["nom"], f["notifier"], f["sortie"], f["moteur"]), ("Weekly channel stats summary", "toujours", "resultat", "agy-carbon"))
-        self.assertEqual(f["quand"], "Mon *-*-* 11:00:00")
-        self.assertEqual(f["quand_texte"], "every Monday at 11:00")
+        r = self.parse("every Monday at 11, summarise the channel stats and notify me",
+                      {"name": "Weekly channel stats summary", "when": "Mon *-*-* 11:00", "engine": "", "instructions": "summarise the channel stats",
+                       "project": "", "profile": "", "sites": [], "output": "resultat", "notify": "toujours", "note": ""})
+        f = r["sheet"]
+        self.assertEqual((f["name"], f["notify"], f["output"], f["engine"]), ("Weekly channel stats summary", "toujours", "resultat", "agy-carbon"))
+        self.assertEqual(f["when"], "Mon *-*-* 11:00:00")
+        self.assertEqual(f["when_text"], "every Monday at 11:00")
         self.assertEqual(f["id"], "weekly-channel-stats-summary")
-        self.assertEqual(r["avertissements"], [])
-        systeme, contexte = self.vus[0]
-        self.assertIn("Request:\nevery Monday at 11, summarise the channel stats and notify me", contexte)
-        self.assertIn("Today: ", contexte)
-        self.assertIn("any language", systeme)
-        self.assertIn("every Monday at 10:30", systeme)
-        self.assertIn("notify me", systeme)
+        self.assertEqual(r["warnings"], [])
+        system, context = self.vus[0]
+        self.assertIn("Request:\nevery Monday at 11, summarise the channel stats and notify me", context)
+        self.assertIn("Today: ", context)
+        self.assertIn("any language", system)
+        self.assertIn("every Monday at 10:30", system)
+        self.assertIn("notify me", system)
 
     def test_le_modele_repond_en_anglais_aux_valeurs_des_fiches(self):
-        r = self.lire("notify me about drafts", {"nom": "N", "quand": "daily", "moteur": "", "consigne": "c", "projet": "", "profil": "",
-                                                  "sites": [], "sortie": "drafts", "notifier": "always", "note": ""})
-        self.assertEqual((r["fiche"]["sortie"], r["fiche"]["notifier"]), ("brouillons", "toujours"))
-        r = self.lire("x", {"nom": "N", "quand": "daily", "moteur": "", "consigne": "c", "sortie": "bof", "notifier": "bof"})
-        self.assertEqual((r["fiche"]["sortie"], r["fiche"]["notifier"]), ("resultat", "echec"))
+        r = self.parse("notify me about drafts", {"name": "N", "when": "daily", "engine": "", "instructions": "c", "project": "", "profile": "",
+                                                  "sites": [], "output": "drafts", "notify": "always", "note": ""})
+        self.assertEqual((r["sheet"]["output"], r["sheet"]["notify"]), ("brouillons", "toujours"))
+        r = self.parse("x", {"name": "N", "when": "daily", "engine": "", "instructions": "c", "output": "bof", "notify": "bof"})
+        self.assertEqual((r["sheet"]["output"], r["sheet"]["notify"]), ("resultat", "echec"))
 
     def test_avertissements_en_anglais(self):
-        r = self.lire("summarise the stats with gpt-99", {"nom": "Stats", "quand": "", "moteur": "gpt-99", "consigne": "summarise the stats",
-                                                          "projet": "nulle/part", "profil": "", "sites": [], "sortie": "resultat",
-                                                          "notifier": "echec", "note": ""})
-        self.assertEqual(r["fiche"]["quand"], "")
-        av = " | ".join(r["avertissements"])
-        self.assertIn("no time found in the sentence: please choose one", av)
-        self.assertIn("unknown engine ('gpt-99')", av)
-        self.assertIn("project 'nulle/part' not found in the projects folder: left empty", av)
-        with self.assertRaises(routines.Refus) as e:
-            phrase.comprendre("   ")
+        r = self.parse("summarise the stats with gpt-99", {"name": "Stats", "when": "", "engine": "gpt-99", "instructions": "summarise the stats",
+                                                          "project": "nulle/part", "profile": "", "sites": [], "output": "resultat",
+                                                          "notify": "echec", "note": ""})
+        self.assertEqual(r["sheet"]["when"], "")
+        warnings = " | ".join(r["warnings"])
+        self.assertIn("no time found in the sentence: please choose one", warnings)
+        self.assertIn("unknown engine ('gpt-99')", warnings)
+        self.assertIn("project 'nulle/part' not found in the projects folder: left empty", warnings)
+        with self.assertRaises(core.Refused) as e:
+            sentence.understand("   ")
         self.assertEqual(str(e.exception), "the sentence is empty")
 
 
@@ -567,87 +552,87 @@ class EnvEtAmont(unittest.TestCase):
     def test_env_fichier_arrive_au_script_sans_fuir(self):
         f = TMP / "jeton.env"
         f.write_text("# comment\nexport JETON_ESSAI='secret-abc123'\nVIDE=\nno equals sign\n")
-        self.assertEqual(routines.lire_env(str(f)), {"JETON_ESSAI": "secret-abc123"})
-        self.assertEqual(routines.lire_env(str(TMP / "absent.env")), {})
-        fiche("avecenv", f'nom = "Env"\nquand = "daily"\nmoteur = "script"\n'
+        self.assertEqual(core.read_env(str(f)), {"JETON_ESSAI": "secret-abc123"})
+        self.assertEqual(core.read_env(str(TMP / "absent.env")), {})
+        sheet("avecenv", f'nom = "Env"\nquand = "daily"\nmoteur = "script"\n'
                          f'commande = ["sh", "-c", "test -n \\"$JETON_ESSAI\\" && echo recu"]\nenv_fichier = "{f}"\n')
-        self.assertEqual(routines.lancer("avecenv"), 0)
-        p = routines.passage("avecenv", routines.passages("avecenv")[0]["passage"])
-        self.assertIn("recu", p["resultat"])
-        self.assertNotIn("abc123", p["journal"] + p["resultat"])
+        self.assertEqual(core.launch("avecenv"), 0)
+        p = core.run("avecenv", core.runs("avecenv")[0]["run"])
+        self.assertIn("recu", p["result"])
+        self.assertNotIn("abc123", p["log"] + p["result"])
 
     def test_telegram_env_file(self):
-        before = routines.TELEGRAM_ENV
+        before = core.TELEGRAM_ENV
         try:
-            routines.TELEGRAM_ENV = TMP / "telegram.env"
-            routines.TELEGRAM_ENV.write_text("# bot\nTELEGRAM_BOT_TOKEN=tok\nTELEGRAM_CHAT_ID='42'\n")
-            self.assertEqual(routines._telegram(), ("tok", "42"))
-            routines.TELEGRAM_ENV.write_text("TELEGRAM_BOT_TOKEN=tok\nTELEGRAM_CHAT_ID=\n")
-            self.assertIsNone(routines._telegram())
-            routines.TELEGRAM_ENV.unlink()
-            self.assertIsNone(routines._telegram())
+            core.TELEGRAM_ENV = TMP / "telegram.env"
+            core.TELEGRAM_ENV.write_text("# bot\nTELEGRAM_BOT_TOKEN=tok\nTELEGRAM_CHAT_ID='42'\n")
+            self.assertEqual(core._telegram(), ("tok", "42"))
+            core.TELEGRAM_ENV.write_text("TELEGRAM_BOT_TOKEN=tok\nTELEGRAM_CHAT_ID=\n")
+            self.assertIsNone(core._telegram())
+            core.TELEGRAM_ENV.unlink()
+            self.assertIsNone(core._telegram())
         finally:
-            routines.TELEGRAM_ENV = before
+            core.TELEGRAM_ENV = before
 
     def test_apres_inconnue_refusee_et_delai_du_minuteur(self):
-        fiche("amont0", 'nom = "Upstream"\nquand = "daily"\nmoteur = "script"\ncommande = ["true"]\n')
-        fiche("aval0", 'nom = "Downstream"\nquand = "daily"\nmoteur = "script"\ncommande = ["true"]\n'
+        sheet("amont0", 'nom = "Upstream"\nquand = "daily"\nmoteur = "script"\ncommande = ["true"]\n')
+        sheet("aval0", 'nom = "Downstream"\nquand = "daily"\nmoteur = "script"\ncommande = ["true"]\n'
                        'apres = ["amont0"]\napres_max = 40\ndelai_max = 10\n')
-        self.assertEqual(routines.verifier(routines.fiche("aval0")), [])
-        self.assertIn("TimeoutStartSec=53min", routines.unites_de(routines.fiche("aval0"))[0])   # 10 + 40 of waiting + 3
-        fiche("aval1", 'nom = "Downstream"\nquand = "daily"\nmoteur = "script"\ncommande = ["true"]\napres = ["nexiste-pas"]\n')
-        self.assertEqual(routines.verifier(routines.fiche("aval1")), [])   # a renamed upstream task must not drop this timer
-        self.assertIn("task not found", routines._amont_etat("nexiste-pas")[1])
-        fiche("aval1b", 'nom = "Downstream"\nquand = "daily"\nmoteur = "script"\ncommande = ["true"]\napres = ["aval1b", "Not An Id"]\n')
-        self.assertEqual(len(routines.verifier(routines.fiche("aval1b"))), 2)
+        self.assertEqual(core.check_sheet(core.sheet("aval0")), [])
+        self.assertIn("TimeoutStartSec=53min", core.units_of(core.sheet("aval0"))[0])   # 10 + 40 of waiting + 3
+        sheet("aval1", 'nom = "Downstream"\nquand = "daily"\nmoteur = "script"\ncommande = ["true"]\napres = ["nexiste-pas"]\n')
+        self.assertEqual(core.check_sheet(core.sheet("aval1")), [])   # a renamed upstream task must not drop this timer
+        self.assertIn("task not found", core._upstream_state("nexiste-pas")[1])
+        sheet("aval1b", 'nom = "Downstream"\nquand = "daily"\nmoteur = "script"\ncommande = ["true"]\napres = ["aval1b", "Not An Id"]\n')
+        self.assertEqual(len(core.check_sheet(core.sheet("aval1b"))), 2)
 
     def test_amont_fini_echoue_ou_absent_est_dit(self):
         import io
-        fiche("amont-ok", 'nom = "Fetch OK"\nquand = "daily"\nmoteur = "script"\ncommande = ["true"]\n')
-        fiche("amont-ko", 'nom = "Fetch KO"\nquand = "daily"\nmoteur = "script"\ncommande = ["false"]\nreessais = 0\n')
-        fiche("amont-rien", 'nom = "Fetch never run"\nquand = "daily"\nmoteur = "script"\ncommande = ["true"]\n')
-        routines.lancer("amont-ok")
-        routines.lancer("amont-ko")
-        fiche("aval2", 'nom = "Downstream"\nquand = "daily"\nmoteur = "script"\ncommande = ["true"]\n'
+        sheet("amont-ok", 'nom = "Fetch OK"\nquand = "daily"\nmoteur = "script"\ncommande = ["true"]\n')
+        sheet("amont-ko", 'nom = "Fetch KO"\nquand = "daily"\nmoteur = "script"\ncommande = ["false"]\nreessais = 0\n')
+        sheet("amont-rien", 'nom = "Fetch never run"\nquand = "daily"\nmoteur = "script"\ncommande = ["true"]\n')
+        core.launch("amont-ok")
+        core.launch("amont-ko")
+        sheet("aval2", 'nom = "Downstream"\nquand = "daily"\nmoteur = "script"\ncommande = ["true"]\n'
                        'apres = ["amont-ok", "amont-ko", "amont-rien"]\n')
         j = io.StringIO()
-        texte = routines._attendre_amont(routines.fiche("aval2"), j)   # nothing to wait for: returns at once
-        self.assertIn("Fetch OK: finished OK", texte)
-        self.assertIn("Fetch KO: FAILED", texte)
-        self.assertIn("Fetch never run: no run in the last 6 h", texte)
-        self.assertIn("Never present old figures", texte)
+        text = core._wait_upstream(core.sheet("aval2"), j)   # nothing to wait for: returns at once
+        self.assertIn("Fetch OK: finished OK", text)
+        self.assertIn("Fetch KO: FAILED", text)
+        self.assertIn("Fetch never run: no run in the last 6 h", text)
+        self.assertIn("Never present old figures", text)
         self.assertNotIn("waiting for", j.getvalue())
-        self.assertIn("Fetch KO: FAILED", routines._consigne({**routines.fiche("aval2"), "consigne": "Write the report.", "_amont": texte}, TMP))
+        self.assertIn("Fetch KO: FAILED", core._prompt({**core.sheet("aval2"), "instructions": "Write the report.", "_upstream": text}, TMP))
 
     def test_amont_en_cours_est_attendu_puis_lu(self):
         import io
-        fiche("amont-long", 'nom = "Fetch slow"\nquand = "daily"\nmoteur = "script"\ncommande = ["true"]\n')
-        d = routines.dossier_passages("amont-long") / "20991231-235959"
+        sheet("amont-long", 'nom = "Fetch slow"\nquand = "daily"\nmoteur = "script"\ncommande = ["true"]\n')
+        d = core.runs_dir("amont-long") / "20991231-235959"
         d.mkdir(parents=True)
-        base = {"tache": "amont-long", "passage": d.name, "nom": "Fetch slow", "debut": time.time() - 60, "pid": os.getpid(),
-                "boot": routines._boot_id(), "pid_debut": routines._debut_processus(os.getpid())}
-        (d / "passage.json").write_text(json.dumps({**base, "statut": "en_cours"}))
-        self.assertTrue(routines._amont_etat("amont-long")[0])
-        fiche("aval3", 'nom = "Downstream"\nquand = "daily"\nmoteur = "script"\ncommande = ["true"]\napres = ["amont-long"]\n')
+        base = {"task": "amont-long", "run": d.name, "name": "Fetch slow", "started": time.time() - 60, "pid": os.getpid(),
+                "boot": core._boot_id(), "pid_started": core._process_start(os.getpid())}
+        (d / "run.json").write_text(json.dumps({**base, "status": "en_cours"}))
+        self.assertTrue(core._upstream_state("amont-long")[0])
+        sheet("aval3", 'nom = "Downstream"\nquand = "daily"\nmoteur = "script"\ncommande = ["true"]\napres = ["amont-long"]\n')
 
         def dormir(_):   # the upstream task finishes while we wait
-            (d / "passage.json").write_text(json.dumps({**base, "statut": "ok", "duree": 120}))
-        vrai, routines.time.sleep = routines.time.sleep, dormir
+            (d / "run.json").write_text(json.dumps({**base, "status": "ok", "duration": 120}))
+        vrai, core.time.sleep = core.time.sleep, dormir
         try:
             j = io.StringIO()
-            texte = routines._attendre_amont(routines.fiche("aval3"), j)
+            text = core._wait_upstream(core.sheet("aval3"), j)
         finally:
-            routines.time.sleep = vrai
+            core.time.sleep = vrai
             shutil.rmtree(d.parent, ignore_errors=True)
         self.assertIn("waiting for the tasks this one summarises", j.getvalue())
-        self.assertIn("Fetch slow: finished OK", texte)
+        self.assertIn("Fetch slow: finished OK", text)
 
 
 class Serveur(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         os.environ["HOST"], os.environ["PORT"] = "127.0.0.1", "18410"
-        cls.srv = serveur.ThreadingHTTPServer(("127.0.0.1", 18410), serveur.Page)
+        cls.srv = server.ThreadingHTTPServer(("127.0.0.1", 18410), server.Page)
         threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
         time.sleep(.2)
 
@@ -655,9 +640,9 @@ class Serveur(unittest.TestCase):
     def tearDownClass(cls):
         cls.srv.shutdown()
 
-    def req(self, chemin, corps=None, entetes=None):
-        r = urllib.request.Request(f"http://127.0.0.1:18410{chemin}", json.dumps(corps).encode() if corps is not None else None,
-                                   {"Content-Type": "application/json", **(entetes or {})})
+    def req(self, path, corps=None, headers=None):
+        r = urllib.request.Request(f"http://127.0.0.1:18410{path}", json.dumps(corps).encode() if corps is not None else None,
+                                   {"Content-Type": "application/json", **(headers or {})})
         try:
             with urllib.request.urlopen(r, timeout=20) as x:
                 return x.status, json.loads(x.read()) if "json" in x.headers.get("Content-Type", "") else x.read()
@@ -673,86 +658,86 @@ class Serveur(unittest.TestCase):
 
     def test_ecriture_exige_l_entete(self):
         self.assertEqual(self.req("/api/pause", {"id": "x"})[0], 403)
-        self.assertEqual(self.req("/api/pause", {"id": "../x", "pause": True}, {"X-Routines": "1"})[0], 400)
+        self.assertEqual(self.req("/api/pause", {"id": "../x", "paused": True}, {"X-Routines": "1"})[0], 400)
 
     def test_masquer_une_alerte(self):
         faux_passage("alt-s", "20261119-080000", "echec", time.time())
-        ouvertes = lambda: self.req("/api/etat")[1]["compteurs"]["alertes"]  # noqa: E731
-        avant = ouvertes()
-        self.assertEqual(self.req("/api/alerte", {"tache": "alt-s", "passage": "20261119-080000"})[0], 403)
-        self.assertEqual(self.req("/api/alerte", {"tache": "alt-s", "passage": "20261119-080000"}, {"X-Routines": "1"})[0], 200)
-        self.assertEqual(ouvertes(), avant - 1)
-        self.assertEqual(self.req("/api/alerte", {"tache": "alt-s", "passage": "20261119-080000", "masquer": False},
+        ouvertes = lambda: self.req("/api/state")[1]["counters"]["alerts"]  # noqa: E731
+        before = ouvertes()
+        self.assertEqual(self.req("/api/alert", {"task": "alt-s", "run": "20261119-080000"})[0], 403)
+        self.assertEqual(self.req("/api/alert", {"task": "alt-s", "run": "20261119-080000"}, {"X-Routines": "1"})[0], 200)
+        self.assertEqual(ouvertes(), before - 1)
+        self.assertEqual(self.req("/api/alert", {"task": "alt-s", "run": "20261119-080000", "hide": False},
                                   {"X-Routines": "1"})[0], 200)
-        self.assertEqual(ouvertes(), avant)
-        self.assertEqual(self.req("/api/alerte", {"tache": "alt-s", "passage": "x"}, {"X-Routines": "1"})[0], 400)
+        self.assertEqual(ouvertes(), before)
+        self.assertEqual(self.req("/api/alert", {"task": "alt-s", "run": "x"}, {"X-Routines": "1"})[0], 400)
 
     def test_prochain_ne_se_dit_plus_il_y_a(self):
         # while the timer's service runs, systemd keeps the time of the run that just left (it re-arms only at the
         # end): a "next run" in the past must never be shown
-        fiche("battement", 'nom = "Battement"\nquand = "*:00/15"\nmoteur = "haiku"\nconsigne = "c"\n')
-        mins = [{"unite": "routine-battement.timer", "service": "routine-battement.service", "nom": "Battement",
-                "quand": "every 15 min", "prochain": time.time() - 30, "dernier": time.time() - 30,
-                "en_cours": True, "resultat": "ok", "code": "", "systeme": False, "active": True,
-                "commande": "", "dossier": "", "notre": True}]
-        t = next(x for x in routines.vue_taches(mins) if x["id"] == "battement")
-        self.assertTrue(t["prochain"] and t["prochain"] > time.time(), t["prochain"])
-        lu = serveur.inventaire
-        serveur.inventaire = lambda frais=False: {"minuteurs": mins, "crontab": [], "agents": [], "lu": time.time()}
+        sheet("battement", 'nom = "Battement"\nquand = "*:00/15"\nmoteur = "haiku"\nconsigne = "c"\n')
+        mins = [{"unit": "routine-battement.timer", "service": "routine-battement.service", "name": "Battement",
+                "when": "every 15 min", "next": time.time() - 30, "last": time.time() - 30,
+                "running": True, "result": "ok", "code": "", "system": False, "active": True,
+                "command": "", "directory": "", "ours": True}]
+        t = next(x for x in core.task_views(mins) if x["id"] == "battement")
+        self.assertTrue(t["next"] and t["next"] > time.time(), t["next"])
+        lu = server.inventory
+        server.inventory = lambda fresh=False: {"timers": mins, "crontab": [], "agents": [], "read_at": time.time()}
         try:
-            code, d = self.req("/api/etat")
+            code, d = self.req("/api/state")
         finally:
-            serveur.inventaire = lu
+            server.inventory = lu
         self.assertEqual(code, 200)
-        self.assertFalse([x for x in d["taches"] if x.get("prochain") and x["prochain"] < d["maintenant"]])
+        self.assertFalse([x for x in d["tasks"] if x.get("next") and x["next"] < d["now"]])
 
     def test_dernier_passage_meme_noye_par_les_autres(self):
         # daily tasks must not read "never run" because busier tasks filled a shared window
-        fiche("rare-q", 'nom = "Rare"\nquand = "daily"\nmoteur = "haiku"\nconsigne = "c"\n')
+        sheet("rare-q", 'nom = "Rare"\nquand = "daily"\nmoteur = "haiku"\nconsigne = "c"\n')
         faux_passage("rare-q", "20261201-040000", "ok", time.time() - 90000)
         for i in range(401):
             faux_passage("bavarde", f"20261223-{i:06d}", "ok", time.time() - 500 + i)
-        t = next(x for x in routines.vue_taches([]) if x["id"] == "rare-q")
-        self.assertEqual(t["dernier"]["passage"], "20261201-040000")
-        shutil.rmtree(routines.dossier_passages("bavarde"))
+        t = next(x for x in core.task_views([]) if x["id"] == "rare-q")
+        self.assertEqual(t["last"]["run"], "20261201-040000")
+        shutil.rmtree(core.runs_dir("bavarde"))
 
     def test_etat_borne_trie_et_compte_tout(self):
         t = time.time()
-        fiche("vieil-echec", 'nom = "Vieil"\nquand = "daily"\nmoteur = "haiku"\nconsigne = "c"\n')
+        sheet("vieil-echec", 'nom = "Vieil"\nquand = "daily"\nmoteur = "haiku"\nconsigne = "c"\n')
         faux_passage("vieil-echec", "20261220-000000", "echec", t - 80000)
         for i in range(320):
             faux_passage("bavarde2", f"20261223-{i:06d}", "ok", t - 400 + i)
-        d = self.req("/api/etat")[1]
-        debuts = [j["debut"] for j in d["passages"]]
+        d = self.req("/api/state")[1]
+        debuts = [j["started"] for j in d["runs"]]
         self.assertEqual(debuts, sorted(debuts, reverse=True))
         self.assertLess(len(debuts), 320)
-        self.assertIn("vieil-echec", [j["tache"] for j in d["passages"]])
+        self.assertIn("vieil-echec", [j["task"] for j in d["runs"]])
         # paused after the failure: it no longer waits for an action
-        avant = d["compteurs"]["alertes"]
-        routines.mettre_en_pause("vieil-echec", True)
-        d = self.req("/api/etat")[1]
-        self.assertEqual(d["compteurs"]["alertes"], avant - 1)
-        self.assertEqual(next(j for j in d["passages"] if j["tache"] == "vieil-echec")["regle"], "pause")
-        routines.mettre_en_pause("vieil-echec", False)
+        before = d["counters"]["alerts"]
+        core.set_paused("vieil-echec", True)
+        d = self.req("/api/state")[1]
+        self.assertEqual(d["counters"]["alerts"], before - 1)
+        self.assertEqual(next(j for j in d["runs"] if j["task"] == "vieil-echec")["settled"], "pause")
+        core.set_paused("vieil-echec", False)
         # pause set by the script: a decision is expected, the failure stays open and the reason is given
-        routines.mettre_en_pause("vieil-echec", True, par="script", raison="decide")
-        d = self.req("/api/etat")[1]
-        self.assertEqual(d["compteurs"]["alertes"], avant)
-        v = next(x for x in d["taches"] if x["id"] == "vieil-echec")
-        self.assertEqual((v["pause_par"], v["pause_raison"]), ("script", "decide"))
-        routines.mettre_en_pause("vieil-echec", False)
-        shutil.rmtree(routines.dossier_passages("bavarde2"))
-        shutil.rmtree(routines.dossier_passages("vieil-echec"))
+        core.set_paused("vieil-echec", True, by="script", reason="decide")
+        d = self.req("/api/state")[1]
+        self.assertEqual(d["counters"]["alerts"], before)
+        v = next(x for x in d["tasks"] if x["id"] == "vieil-echec")
+        self.assertEqual((v["paused_by"], v["pause_reason"]), ("script", "decide"))
+        core.set_paused("vieil-echec", False)
+        shutil.rmtree(core.runs_dir("bavarde2"))
+        shutil.rmtree(core.runs_dir("vieil-echec"))
 
     def test_hote_inconnu(self):
-        self.assertEqual(self.req("/api/etat", entetes={"Host": "evil.example:18410"})[0], 421)
+        self.assertEqual(self.req("/api/etat", headers={"Host": "evil.example:18410"})[0], 421)
 
     def test_page_fermee_avant_la_reponse(self):
         # BrokenPipeError when a page closes during /api/etat
         class Coupe:
             def write(self, _):
                 raise BrokenPipeError(32, "Broken pipe")
-        h = object.__new__(serveur.Page)
+        h = object.__new__(server.Page)
         h.request_version, h.requestline, h.command, h.client_address = "HTTP/1.1", "GET / HTTP/1.1", "GET", ("x", 0)
         h.wfile, h.close_connection = Coupe(), False
         h._json({"ok": True})
@@ -760,10 +745,10 @@ class Serveur(unittest.TestCase):
 
     def test_creer_refuse_script_commande_dossier(self):
         e = {"X-Routines": "1"}
-        for f in ({"nom": "S", "quand": "daily", "moteur": "script", "consigne": "c"},
-                  {"nom": "C", "quand": "daily", "moteur": "haiku", "consigne": "c", "commande": ["sh", "-c", "id"]},
-                  {"nom": "D", "quand": "daily", "moteur": "haiku", "consigne": "c", "dossier": "/"}):
-            code, d = self.req("/api/creer", {"fiche": f}, e)
+        for f in ({"name": "S", "when": "daily", "engine": "script", "instructions": "c"},
+                  {"name": "C", "when": "daily", "engine": "haiku", "instructions": "c", "command": ["sh", "-c", "id"]},
+                  {"name": "D", "when": "daily", "engine": "haiku", "instructions": "c", "directory": "/"}):
+            code, d = self.req("/api/creer", {"sheet": f}, e)
             self.assertEqual(code, 400, d)
         self.assertFalse(any(p.stem in ("s", "c", "d") for p in (TMP / "taches").glob("*.toml")))
 
@@ -777,13 +762,13 @@ class Serveur(unittest.TestCase):
 
 class ScriptModel(unittest.TestCase):
     def test_script_modele_visibilite(self):
-        t = {"id": "demo", "nom": "Demo", "moteur": "script", "modele": "agy-neon",
-             "commande": ["python3", "x.py"], "quand": "daily", "sortie": "resultat",
-             "notifier": "echec", "delai_max": 30, "actif": True}
-        self.assertEqual(routines.verifier(t), [])
-        v = routines._vue_tache(t, {}, {}, {})
-        self.assertEqual(v["ia_famille"], "agy")
-        self.assertTrue(v["moteur_texte"].startswith("Script · Antigravity"))
+        t = {"id": "demo", "name": "Demo", "engine": "script", "model": "agy-neon",
+             "command": ["python3", "x.py"], "when": "daily", "output": "resultat",
+             "notify": "echec", "time_limit": 30, "active": True}
+        self.assertEqual(core.check_sheet(t), [])
+        v = core._task_view(t, {}, {}, {})
+        self.assertEqual(v["engine_family"], "agy")
+        self.assertTrue(v["engine_text"].startswith("Script · Antigravity"))
 
 
 class Examples(unittest.TestCase):
@@ -793,20 +778,20 @@ class Examples(unittest.TestCase):
         sheets = sorted((ROOT_DIR / "tasks").glob("*.toml"))
         self.assertEqual(len(sheets), 3)
         for p in sheets:
-            self.assertEqual(routines.verifier(routines.lire_fiche(p)), [], p.name)
+            self.assertEqual(core.check_sheet(core.read_sheet(p)), [], p.name)
 
     def test_draft_waits_for_approval(self):
-        t = routines.lire_fiche(ROOT_DIR / "tasks" / "announcement-draft.toml")
-        fiche("example-draft", 'nom = "Draft"\nquand = "daily"\nmoteur = "script"\nsortie = "brouillons"\n'
-                               f'dossier = "{ROOT_DIR}"\ncommande = {json.dumps(t["commande"])}\n')
-        self.assertEqual(routines.lancer("example-draft"), 0)
-        run = routines.passages("example-draft")[0]
-        draft = routines.passage("example-draft", run["passage"])["brouillons"][0]
-        self.assertEqual(draft["statut"], "a_valider")
-        with self.assertRaises(routines.Refus):
-            routines.marquer_publie("example-draft", run["passage"], draft["id"])
-        routines.changer_brouillon("example-draft", run["passage"], draft["id"], "valider")
-        self.assertEqual(routines.marquer_publie("example-draft", run["passage"], draft["id"])["statut"], "publie")
+        t = core.read_sheet(ROOT_DIR / "tasks" / "announcement-draft.toml")
+        sheet("example-draft", 'nom = "Draft"\nquand = "daily"\nmoteur = "script"\nsortie = "brouillons"\n'
+                               f'dossier = "{ROOT_DIR}"\ncommande = {json.dumps(t["command"])}\n')
+        self.assertEqual(core.launch("example-draft"), 0)
+        run = core.runs("example-draft")[0]
+        draft = core.run("example-draft", run["run"])["drafts"][0]
+        self.assertEqual(draft["status"], "a_valider")
+        with self.assertRaises(core.Refused):
+            core.mark_published("example-draft", run["run"], draft["id"])
+        core.change_draft("example-draft", run["run"], draft["id"], "valider")
+        self.assertEqual(core.mark_published("example-draft", run["run"], draft["id"])["status"], "publie")
 
 
 if __name__ == "__main__":
