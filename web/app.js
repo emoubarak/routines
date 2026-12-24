@@ -512,8 +512,10 @@ function bulle(m, derniere, b) {
 // what the context says beyond the bubbles: the lines that only repeat a message of the thread are left out
 function detailsB(b) {
   let c = b.contexte || "";
-  for (const m of b.fil) if (m.texte) c = c.split(m.texte).join("\u0000");
-  const reste = c.split("\n").filter(l => !/\u0000"?\s*$/.test(l) && l !== "Conversation:").join("\n").split("\u0000").join("…").trim();
+  const textes = b.fil.map(m => m.texte).filter(Boolean);
+  for (const t of textes) if (t.includes("\n")) c = c.split(t).join("\u0000");
+  const repete = l => /\u0000"?\s*$/.test(l) || textes.some(t => l.endsWith(t) || l.endsWith(`${t}"`));
+  const reste = c.split("\n").filter(l => l !== "Conversation:" && !repete(l)).join("\n").split("\u0000").join("\u2026").trim();
   return reste ? `<details class="infos"><summary class="muted">Details</summary><blockquote>${esc(reste)}</blockquote></details>` : "";
 }
 function conversationB(b, texte, fige, modifie) {
