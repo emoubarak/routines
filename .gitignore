@@ -1,3 +1,6 @@
 __pycache__/
 *.pyc
 .env
+
+# your settings and data, never committed to this repository
+/instance/
