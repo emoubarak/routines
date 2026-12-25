@@ -55,6 +55,8 @@ def project_list() -> list[str]:
     root = core.PROJECTS
     out = []
     for p in sorted(root.glob("*/*/.git")):
+        if p.parent.is_symlink():   # a link to a repository (an old path kept working) is not another project
+            continue
         out.append(f"{p.parent.parent.name}/{p.parent.name}")
     return out
 
