@@ -1,18 +1,21 @@
 # Routines
 
+<p align="center"><img src="docs/banner.svg" alt="routines: AI tasks on a schedule, drafts that wait for your approval" width="100%"></p>
+
+[![tests](https://github.com/emoubarak/routines/actions/workflows/tests.yml/badge.svg)](https://github.com/emoubarak/routines/actions/workflows/tests.yml)
+![License: MIT](https://img.shields.io/badge/license-MIT-blue)
+
+**Your AI tasks run on a schedule, and their drafts wait for you to approve them.**
+
 Scheduled AI tasks for one person on one Linux machine: each task is a TOML sheet, systemd user timers run it, and a
-local web page shows the runs and holds the drafts that wait for your approval.
+local web page shows the runs.
+
+- **One file per task:** when it runs, which engine (any command line agent or OpenAI compatible endpoint), what to do.
+- **Drafts are held:** you edit, approve or reject each one, and a sending script of yours reads the approved ones.
+  This organises review, it is [not a sandbox](#scope).
+- **Each run is recorded:** it keeps its status, duration, result and log. systemd does the scheduling.
 
 ![A draft waiting for approval in the To review view](docs/to-review.png)
-
-- One sheet per task: schedule (systemd `OnCalendar`), engine, instructions, output, notifications.
-- The engine is any command line agent or OpenAI compatible endpoint you configure, or a plain script, or a
-  browser-agents task.
-- Each run keeps its status, duration, cost when the engine reports it, result, log and drafts.
-- Drafts are edited, approved or rejected one by one. A sending script of yours reads the approved ones.
-- A task can be described in one sentence in the page. An engine proposes the sheet, the code checks each field, and
-  nothing is created until you confirm.
-- A read-only view of the other systemd user timers and the crontab of the machine.
 
 ## Install
 
@@ -36,6 +39,8 @@ A first run with no AI:
 ./routines drafts list --state open --json     # it waits for review
 ./routines serve                               # approve it in "To review"
 ```
+
+<p align="center"><img src="docs/first-run.svg" alt="The draft of the example task, listed as pending" width="100%"></p>
 
 Then the sending side reads `drafts list --state approved` and marks each one with
 `drafts publish <task> <run> <n> --url <address>`.
@@ -79,6 +84,17 @@ Run statuses are stored as `ok`, `echec` (failed), `delai` (timed out), `interro
 - When an engine says its subscription usage limit is reached, the run is started again after the reset time; a
   fallback engine switches to a local model at once if one is loaded.
 - There is no money or token budget: the limits are time and the number of retries.
+
+## What a task can do
+
+- One sheet per task: schedule (systemd `OnCalendar`), engine, instructions, output, notifications.
+- The engine is any command line agent or OpenAI compatible endpoint you configure, or a plain script, or a
+  browser-agents task.
+- Each run keeps its status, duration, cost when the engine reports it, result, log and drafts.
+- Drafts are edited, approved or rejected one by one. A sending script of yours reads the approved ones.
+- A task can be described in one sentence in the page. An engine proposes the sheet, the code checks each field, and
+  nothing is created until you confirm.
+- A read-only view of the other systemd user timers and the crontab of the machine.
 
 ## Configuration
 
