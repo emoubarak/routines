@@ -3,7 +3,9 @@ name = "Daily work summary"
 description = "What changed since yesterday, in five lines"
 when = "Mon..Fri *-*-* 08:30"
 # "my-engine" is the name the config written by `routines install` shows; put the name of yours (docs/engines.md)
+# and remove the "waiting" line
 engine = "my-engine"
+waiting = "Not configured yet: set the engine in this sheet, then remove this line"
 # The task runs in this repository unless you name the folder to summarise:
 # directory = "~/repos"
 instructions = """

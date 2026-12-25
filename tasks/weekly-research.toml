@@ -3,7 +3,9 @@ name = "Weekly research"
 description = "New releases worth reading about"
 when = "Mon *-*-* 09:00"
 # "my-engine" is the name the config written by `routines install` shows; put the name of yours (docs/engines.md)
+# and remove the "waiting" line
 engine = "my-engine"
+waiting = "Not configured yet: set the engine in this sheet, then remove this line"
 instructions = """
 Look for releases of systemd and Python published in the last seven days.
 List each with its date, a link to the official announcement and one line on what changes.

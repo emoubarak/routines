@@ -778,9 +778,12 @@ class Examples(unittest.TestCase):
         sheets = sorted((ROOT_DIR / "tasks").glob("*.toml"))
         self.assertEqual(len(sheets), 3)
         for p in sheets:
-            # the one thing left to the reader: "my-engine" stands for the engine they configure
-            problems = [x for x in core.check_sheet(core.read_sheet(p)) if x != "unknown engine: my-engine"]
-            self.assertEqual(problems, [], p.name)
+            self.assertEqual(core.check_sheet(core.read_sheet(p)), [], p.name)
+
+    def test_only_a_waiting_switched_off_sheet_may_lack_its_engine(self):
+        t = core.read_sheet(ROOT_DIR / "tasks" / "daily-summary.toml")
+        for change in ({"waiting": ""}, {"active": True}):
+            self.assertIn("unknown engine: my-engine", core.check_sheet({**t, **change}), change)
 
     def test_draft_waits_for_approval(self):
         t = core.read_sheet(ROOT_DIR / "tasks" / "announcement-draft.toml")

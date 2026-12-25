@@ -161,7 +161,8 @@ def check_sheet(t: dict) -> list[str]:
         if not t.get("instructions"):
             problems.append("browser-agents engine: \u201cinstructions\u201d missing")
     else:
-        if engines.unknown_engine(m):
+        # a sheet switched off that says what it waits for (the shipped examples) is not broken for lacking its engine
+        if engines.unknown_engine(m) and not (t.get("waiting") and not t.get("active", True)):
             problems.append(f"unknown engine: {m}")
         if not t.get("instructions"):
             problems.append("\u201cinstructions\u201d missing")
