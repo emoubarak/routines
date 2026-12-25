@@ -1,6 +1,6 @@
 # Routines
 
-<p align="center"><img src="docs/banner.svg" alt="routines: AI tasks on a schedule, drafts that wait for your approval" width="100%"></p>
+<p align="center"><img src="docs/banner.svg" alt="routines: AI tasks on a schedule, drafts that wait for your approval" width="640"></p>
 
 [![tests](https://github.com/emoubarak/routines/actions/workflows/tests.yml/badge.svg)](https://github.com/emoubarak/routines/actions/workflows/tests.yml)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
@@ -40,7 +40,16 @@ A first run with no AI:
 ./routines serve                               # approve it in "To review"
 ```
 
-<p align="center"><img src="docs/first-run.svg" alt="The draft of the example task, listed as pending" width="100%"></p>
+```text
+$ ./routines run announcement-draft
+$ ./routines drafts list --state open --json | jq '.[0] | {task, status, platform, text}'
+{
+  "task": "announcement-draft",
+  "status": "pending",
+  "platform": "linkedin",
+  "text": "This week's release is out. The changes are listed in the changelog."
+}
+```
 
 Then the sending side reads `drafts list --state approved` and marks each one with
 `drafts publish <task> <run> <n> --url <address>`.
