@@ -42,7 +42,9 @@ A first run with no AI:
 
 ```text
 $ ./routines run announcement-draft
-$ ./routines drafts list --state open --json | jq '.[0] | {task, status, platform, text}'
+$ ./routines drafts list \
+    --state open --json \
+  | jq '.[0] | {task, status, platform, text}'
 {
   "task": "announcement-draft",
   "status": "pending",
