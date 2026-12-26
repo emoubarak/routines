@@ -993,6 +993,8 @@ def mark_published(ident: str, stamp: str, draft_id: str, link: str = "") -> dic
 # ---- start a run ----------------------------------------------------------------------------------------------
 
 _PC_STOP = [False]
+_SYSTEMD_STOP = [False]
+_RUNNING_UNIT = [""]
 
 
 def pc_stopping() -> bool:
@@ -1004,15 +1006,37 @@ def pc_stopping() -> bool:
         return False
 
 
+def systemd_stop_job() -> bool:
+    """True when systemd is stopping or restarting this run's unit on purpose (a deliberate restart to pick up new
+    code, a manual stop): the SIGTERM is then expected, not a failure. A time-limit SIGTERM has no stop/restart job:
+    the unit's job stays "start" (measured on a oneshot unit hitting TimeoutStartSec)."""
+    unit = _RUNNING_UNIT[0]
+    if not unit:
+        return False
+    try:
+        r = subprocess.run([SYSTEMCTL, "--user", "list-jobs", "--no-pager"], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    for line in r.stdout.splitlines():
+        parts = line.split()
+        if len(parts) >= 3 and parts[1] == unit and parts[2] in ("stop", "restart"):
+            return True
+    return False
+
+
 def _on_sigterm(signum, frame):
-    """systemd stops the run (time limit, shutdown): leave through SystemExit so that `finally` records the end and
-    notifies. On a shutdown there is no alert and no new attempt: rattraper() restarts the run at boot."""
+    """systemd stops the run (time limit, shutdown, deliberate restart): leave through SystemExit so that `finally`
+    records the end and notifies. On a shutdown there is no alert and no new attempt: rattraper() restarts the run at
+    boot. A deliberate stop/restart is not a failure either: systemd starts the unit again itself when restarted."""
     _PC_STOP[0] = pc_stopping()
+    _SYSTEMD_STOP[0] = False if _PC_STOP[0] else systemd_stop_job()
     raise SystemExit(143)
 
 
 def launch(ident: str, by: str = "terminal") -> int:
     _PC_STOP[0] = False
+    _SYSTEMD_STOP[0] = False
+    _RUNNING_UNIT[0] = f"{PREFIX}{ident}.service"
     t = sheet(ident)
     problems = check_sheet({**t, "active": False})
     if problems:
@@ -1061,6 +1085,11 @@ def launch(ident: str, by: str = "terminal") -> int:
             j.update({"status": "interrompu", "pc_shutdown": True,
                       "summary": "Stopped by the PC shutdown or restart: it starts again by itself after the reboot."})
             log.write("stopped by the PC shutdown or restart: started again at boot, no alert\n")
+        if j["status"] == "en_cours" and _SYSTEMD_STOP[0]:   # deliberate systemd stop/restart: not a failure, no alert, no repair
+            j.update({"status": "interrompu", "pc_shutdown": True, "systemd_stop": True,
+                      "summary": "Stopped by a systemd restart or stop on purpose: not a failure, and systemd "
+                                 "starts it again itself when restarted."})
+            log.write("stopped by a systemd restart or stop on purpose: not a failure, no alert\n")
         if j["status"] == "en_cours":   # SIGTERM from systemd or interruption: never an eternal "running"
             j.update({"status": "interrompu", "summary": "Stopped by systemd (time limit exceeded or PC shutdown)."})
             log.write("stopped by a signal\n")

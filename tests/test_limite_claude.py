@@ -304,6 +304,33 @@ class RedemarrageDuPC(Base):
         self.assertEqual(len(self.envois), 1)
         self.assertIn("was interrupted", self.envois[0])
 
+    def test_arret_systemd_delibere_sans_alerte(self):
+        """A deliberate `systemctl restart` (to pick up new code) sends SIGTERM too: not a failure, no alert, no repair."""
+        script = TMP / "script-arret.py"
+        script.write_text("import os,signal,time\nos.kill(os.getppid(), signal.SIGTERM)\ntime.sleep(5)\n")
+        sheet("arret", f'nom = "arret"\nquand = "daily"\nmoteur = "script"\ncommande = ["python3", "-I", "{script}"]\nreessais = 0\n')
+        with mock.patch.object(core, "pc_stopping", lambda: False), \
+                mock.patch.object(core, "systemd_stop_job", lambda: True), self.assertRaises(SystemExit):
+            core.launch("arret")
+        signal_defaut()
+        j = core.runs("arret")[0]
+        self.assertEqual((j["status"], j.get("systemd_stop")), ("interrompu", True))
+        self.assertIn("restart or stop on purpose", j["summary"])
+        self.assertEqual(self.envois, [])
+        self.assertFalse(j.get("repair"))
+
+    def test_job_stop_ou_restart_detecte(self):
+        core._RUNNING_UNIT[0] = "routine-x.service"
+        try:
+            faux = mock.Mock(stdout="JOB UNIT TYPE STATE\n1 routine-x.service restart running\n", stderr="", returncode=0)
+            with mock.patch.object(core.subprocess, "run", return_value=faux):
+                self.assertTrue(core.systemd_stop_job())
+            faux = mock.Mock(stdout="JOB UNIT TYPE STATE\n1 routine-x.service start running\n", stderr="", returncode=0)
+            with mock.patch.object(core.subprocess, "run", return_value=faux):
+                self.assertFalse(core.systemd_stop_job())   # a time limit keeps the "start" job: still an alert
+        finally:
+            core._RUNNING_UNIT[0] = ""
+
     def test_tue_net_avec_un_autre_boot(self):
         """Killed without `finally` (SIGKILL at the end of a shutdown): different boot id, seen as cut by the reboot."""
         d = core.runs_dir("kill") / "20261124-100000"
