@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""Headless alert repair launcher for routines (no tmux terminal).
+
+Interface expected by routines_core/repair.py:
+    headless_repair.py <folder> <instructions> <title>
+Prints a repair job id on stdout and returns immediately; a detached worker runs the first answering model from
+DASH_AGENT_CHAIN (opencode or agy), writes its log under ~/.local/share/routines/repairs/<id>.log, and sends a short
+summary via Hermes Telegram (~/.hermes/.env).
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import urllib.parse
+import urllib.request
+import uuid
+from pathlib import Path
+
+REPAIR_DIR = Path.home() / ".local/share/routines/repairs"
+ENV_FILE = Path.home() / ".hermes/.env"
+AGENTDESK_ENV = Path.home() / "repos/emoubarak/agentdesk/instance/env"
+
+
+def read_chain():
+    val = os.environ.get("DASH_AGENT_CHAIN", "").strip()
+    if not val and AGENTDESK_ENV.is_file():
+        for line in AGENTDESK_ENV.read_text(errors="replace").splitlines():
+            if line.startswith("DASH_AGENT_CHAIN="):
+                val = line.split("=", 1)[1].strip().strip("\"'")
+                break
+    out = []
+    for raw in val.split(","):
+        e = raw.strip()
+        if not e:
+            continue
+        if e == "agy" or e.startswith("agy:"):
+            model, _, effort = e[4:].partition(":")
+            out.append(("agy", model, effort))
+        elif e == "opencode" or e.startswith("opencode:"):
+            out.append(("opencode", e[9:], ""))
+        elif "/" in e:
+            out.append(("opencode", e, ""))
+    return out or [("opencode", "opencode-go/muse-ember-1.1#high", ""), ("agy", "gemini-4-carbon-medium", "")]
+
+
+def send_telegram(text):
+    if not ENV_FILE.is_file():
+        return
+    env = dict(l.split("=", 1) for l in ENV_FILE.read_text().splitlines() if "=" in l and not l.startswith("#"))
+    token = env.get("TELEGRAM_BOT_TOKEN", "").strip().strip("\"'")
+    chat = env.get("TELEGRAM_HOME_CHANNEL", "").strip().strip("\"'")
+    if not (token and chat):
+        return
+    body = urllib.parse.urlencode({"chat_id": chat, "text": text[:3900], "disable_web_page_preview": "true"}).encode()
+    try:
+        urllib.request.urlopen(f"https://api.telegram.org/bot{token}/sendMessage", body, timeout=20).read()
+    except OSError:
+        pass
+
+
+def run_worker(job_id, folder, prompt, title):
+    REPAIR_DIR.mkdir(parents=True, exist_ok=True)
+    log_path = REPAIR_DIR / f"{job_id}.log"
+    pid_path = REPAIR_DIR / f"{job_id}.pid"
+    pid_path.write_text(str(os.getpid()))
+    oc_bin = shutil.which("opencode") or str(Path.home() / ".opencode/bin/opencode")
+    agy_bin = shutil.which("agy") or str(Path.home() / ".local/bin/agy")
+    env = {k: v for k, v in os.environ.items() if k not in ("TMUX", "TMUX_PANE", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT")}
+    used, output, ok = "none", "", False
+    try:
+        for kind, model, effort in read_chain():
+            if kind == "opencode":
+                cmd = [oc_bin, "run", "--standalone", "--auto", "--format", "json", "--archived"]
+                if model:
+                    cmd += ["-m", model]
+                cmd.append(prompt)
+                used = model or "opencode"
+            else:
+                cmd = [agy_bin, "--dangerously-skip-permissions", "--input-format", "stream-json",
+                       "--output-format", "stream-json", "--settings",
+                       json.dumps({"trustedWorkspaces": [os.path.realpath(folder)]})]
+                if model:
+                    cmd += ["--model", model]
+                if effort:
+                    cmd += ["--effort", effort]
+                cmd += ["-i", prompt]
+                used = f"agy:{model or 'default'}"
+            try:
+                r = subprocess.run(cmd, cwd=folder, capture_output=True, text=True, timeout=1800, env=env,
+                                   stdin=subprocess.DEVNULL)
+            except (OSError, subprocess.SubprocessError) as ex:
+                log_path.write_text(f"[{used}] error: {ex}\n")
+                continue
+            combined = (r.stdout + "\n" + r.stderr).strip()
+            log_path.write_text(f"# {title}\n# model: {used} (exit {r.returncode})\n\n{combined}\n")
+            if r.returncode == 0 and combined:
+                # Extract clean text from json stream if opencode
+                texts = []
+                for line in r.stdout.splitlines():
+                    try:
+                        ev = json.loads(line)
+                        if ev.get("type") == "text":
+                            texts.append(str((ev.get("part") or {}).get("text") or ""))
+                        elif ev.get("event") == "result":
+                            texts.append(str((ev.get("result") or {}).get("response") or ""))
+                    except ValueError:
+                        pass
+                output = ("".join(texts).strip() or combined)[-1800:]
+                ok = True
+                break
+        status = "fixed" if ok else "failed"
+        send_telegram(f"🔧 {title} ({status} · {used})\n\n{output or 'No output. See ' + str(log_path)}")
+    finally:
+        pid_path.unlink(missing_ok=True)
+
+
+def main():
+    if len(sys.argv) >= 2 and sys.argv[1] == "--worker":
+        run_worker(sys.argv[2], sys.argv[3], sys.stdin.read(), sys.argv[4])
+        return
+    if len(sys.argv) < 4:
+        sys.exit("usage: headless_repair.py <folder> <instructions> <title>")
+    folder, instructions, title = sys.argv[1], sys.argv[2], sys.argv[3]
+    job_id = "rep-" + uuid.uuid4().hex[:8]
+    REPAIR_DIR.mkdir(parents=True, exist_ok=True)
+    p = subprocess.Popen(
+        [sys.executable, os.path.abspath(__file__), "--worker", job_id, folder, title],
+        stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        start_new_session=True, text=True,
+    )
+    p.stdin.write(instructions)
+    p.stdin.close()
+    print(job_id)
+
+
+if __name__ == "__main__":
+    main()
