@@ -1,21 +1,35 @@
-# Routines
+<div align="center">
 
-<p align="center"><img src="docs/banner.svg" alt="routines: AI tasks on a schedule, drafts that wait for your approval" width="640"></p>
+# routines
 
-[![tests](https://github.com/emoubarak/routines/actions/workflows/tests.yml/badge.svg)](https://github.com/emoubarak/routines/actions/workflows/tests.yml)
-![License: MIT](https://img.shields.io/badge/license-MIT-blue)
+**Scheduled AI tasks on Linux systemd timers, with human-in-the-loop draft approval and headless alert repairs.**
 
-**Your AI tasks run on a schedule, and their drafts wait for you to approve them.**
+[![Tests](https://github.com/emoubarak/routines/actions/workflows/tests.yml/badge.svg)](https://github.com/emoubarak/routines/actions/workflows/tests.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-3a9bff)](LICENSE)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3a9bff)
+![Zero Dependencies](https://img.shields.io/badge/dependencies-stdlib%20only-30d158)
+![Engine](https://img.shields.io/badge/engine-any%20LLM%20or%20CLI%20agent-7c5cff)
 
-Scheduled AI tasks for one person on one Linux machine: each task is a TOML sheet, systemd user timers run it, and a
-local web page shows the runs.
+<p>
+  <a href="#install">Quick Start</a> ·
+  <a href="#use">Usage</a> ·
+  <a href="#task-sheet">Task Sheet</a> ·
+  <a href="#when-a-run-ends">Safeguards</a>
+</p>
 
-- **One file per task:** when it runs, which engine (any command line agent or OpenAI compatible endpoint), what to do.
-- **Drafts are held:** you edit, approve or reject each one, and a sending script of yours reads the approved ones.
-  This organises review, it is [not a sandbox](#scope).
-- **Each run is recorded:** it keeps its status, duration, result and log. systemd does the scheduling.
+<img src="docs/to-review.png" alt="Routines web UI showing a scheduled AI draft waiting for human approval" width="100%">
 
-![A draft waiting for approval in the To review view](docs/to-review.png)
+</div>
+
+---
+
+**Your AI tasks run on a schedule, and nothing goes out until you approve it.**
+
+Each task is a plain TOML sheet, `systemd` user timers handle scheduling and catch-up, and a local web page tracks every run, log, and draft:
+
+- **Engine-agnostic TOML sheets:** choose when it runs, which engine (any CLI agent, OpenAI-compatible API, `browser-agents`, or shell script), and what to produce.
+- **Drafts held for review:** edit, approve, or reject each draft before your publishing script picks it up.
+- **Full run history & safeguards:** records status, duration, logs, retries, time limits, and automatic rate-limit deferral.
 
 ## Install
 
