@@ -6,6 +6,7 @@ routines_core/cli.py. Standard library only.
 """
 from __future__ import annotations
 
+import codecs
 import copy
 import difflib
 import fcntl
@@ -1350,23 +1351,95 @@ def _env(t: dict, d: Path) -> dict:
     return env
 
 
+_PROCESS_TAIL = 1_000_000   # characters of stdout kept in memory for parsing/summary; the whole output goes to the log
+
+
 def _process(cmd: list[str], cwd: Path, env: dict, log, limit_s: int, stdin_text: str | None = None) -> tuple[int, str]:
-    """Run cmd, copy its error output to the log, return (code, standard output). Killed as a group at the time limit."""
+    """Run cmd, stream its output to the log as it arrives, return (code, tail of its standard output).
+
+    Streaming matters when the launcher itself is stopped (SIGTERM on a deliberate restart or stop): output
+    already written and flushed to the log survives, instead of being lost with the pipe. Killed as a group
+    at the time limit."""
     log.write(f"$ {' '.join(shlex.quote(c) for c in cmd[:6])}{' …' if len(cmd) > 6 else ''}  (in {cwd})\n")
     p = subprocess.Popen(cmd, cwd=cwd, env=env, stdin=subprocess.PIPE if stdin_text is not None else subprocess.DEVNULL,
-                         stdout=subprocess.PIPE, stderr=log, text=True, start_new_session=True)
-    try:
-        out, _ = p.communicate(stdin_text, timeout=limit_s)
-    except subprocess.TimeoutExpired:
-        if p.pid > 1:   # never killpg(0 or 1): that would be the whole session
-            os.killpg(p.pid, signal.SIGKILL)
+                         stdout=subprocess.PIPE, stderr=log, start_new_session=True)
+    chunks: list[str] = []
+    kept = [0]
+    lock = threading.Lock()
+
+    def flush():
         try:
-            out, _ = p.communicate(timeout=10)
-        except subprocess.TimeoutExpired:
-            out = ""
-        log.write(f"stopped: time limit of {limit_s // 60} min exceeded\n")
-        return 124, out or ""
-    return p.returncode, out or ""
+            log.flush()
+        except (AttributeError, OSError, ValueError):
+            pass
+
+    def drain():
+        decode = codecs.getincrementaldecoder("utf-8")(errors="replace").decode
+        try:
+            while True:
+                data = p.stdout.read1(8192)   # one raw read: what arrived, even without a newline, never a full buffer
+                if not data:
+                    break
+                text = decode(data)
+                if not text:
+                    continue
+                log.write(text)
+                flush()
+                with lock:
+                    chunks.append(text)
+                    kept[0] += len(text)
+                    if kept[0] > 2 * _PROCESS_TAIL:   # collapse, so only the tail stays in memory
+                        chunks[:] = ["".join(chunks)[-_PROCESS_TAIL:]]
+                        kept[0] = len(chunks[0])
+            text = decode(b"", final=True)
+            if text:
+                log.write(text)
+                flush()
+                with lock:
+                    chunks.append(text)
+        except (OSError, ValueError):   # the log was closed under us (the launcher is stopping): what is flushed stays
+            pass
+        finally:
+            p.stdout.close()
+
+    def tail() -> str:
+        with lock:
+            return "".join(chunks)[-_PROCESS_TAIL:]
+
+    reader = threading.Thread(target=drain, daemon=True)
+    reader.start()
+    if stdin_text is not None:
+        def feed():
+            try:
+                p.stdin.write(stdin_text.encode("utf-8"))
+                p.stdin.close()
+            except (BrokenPipeError, OSError, ValueError):
+                pass
+            finally:
+                try:
+                    p.stdin.close()
+                except (OSError, ValueError):
+                    pass
+        threading.Thread(target=feed, daemon=True).start()
+    deadline = time.monotonic() + limit_s
+    try:
+        code = p.wait(timeout=max(0.0, deadline - time.monotonic()))
+    except subprocess.TimeoutExpired:
+        code = None
+    else:
+        reader.join(timeout=max(0.0, deadline - time.monotonic()))
+        if not reader.is_alive():
+            return code, tail()
+    if p.pid > 1:   # never killpg(0 or 1): that would be the whole session
+        os.killpg(p.pid, signal.SIGKILL)
+    try:
+        p.wait(timeout=1)
+    except subprocess.TimeoutExpired:
+        pass
+    reader.join(timeout=1)
+    log.write(f"stopped: time limit of {limit_s // 60} min exceeded\n")
+    flush()
+    return 124, tail()
 
 
 
@@ -1435,8 +1508,7 @@ def _execute(t: dict, d: Path, log) -> dict:
         log.write(f"engine chosen: {engines.label(t['engine'])}\n")
     cwd, env, m = folder_of(t), _env(t, d), t["engine"]
     if m == "script":
-        code, out = _process(list(t["command"]), cwd, env, log, limit_s)
-        log.write(out[-20000:])
+        code, out = _process(list(t["command"]), cwd, env, log, limit_s)   # _process already streamed stdout to the log
         if out.strip() and not _run_file(d, "result.md").exists():
             (d / "result.md").write_text(out[-20000:])
         summary_text = "" if code == 0 else f"The script exited with code {code}. " + _summarize(out[-600:] or "see the log", 200)
@@ -1546,8 +1618,7 @@ def _execute_agents(t, d, log, limit_s) -> dict:
     link = f"{AGENTS_URL}/#taches/{n}"
     log.write(f"browser-agents task #{n}: {link}\n")
     code, out = _process([admin, "run", n, "--mode", "read", "--max-minutes", str(max(1, limit_s // 60 - 2))],
-                           AGENTS, env, log, limit_s)
-    log.write(out[-20000:])
+                           AGENTS, env, log, limit_s)   # stdout streamed to the log by _process
     _, show = _process([admin, "task", "show", n], AGENTS, env, log, 60)
     try:
         task_item = json.loads(show)
