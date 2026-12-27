@@ -47,7 +47,7 @@ def read_chain():
 def send_telegram(text):
     if not ENV_FILE.is_file():
         return
-    env = dict(l.split("=", 1) for l in ENV_FILE.read_text().splitlines() if "=" in l and not l.startswith("#"))
+    env = dict(line.split("=", 1) for line in ENV_FILE.read_text().splitlines() if "=" in line and not line.startswith("#"))
     token = env.get("TELEGRAM_BOT_TOKEN", "").strip().strip("\"'")
     chat = env.get("TELEGRAM_HOME_CHANNEL", "").strip().strip("\"'")
     if not (token and chat):
@@ -124,22 +124,60 @@ def run_worker(job_id, folder, prompt, title):
         pid_path.unlink(missing_ok=True)
 
 
+def is_alive(job_id):
+    pid_path = REPAIR_DIR / f"{job_id}.pid"
+    if not pid_path.is_file():
+        return False
+    try:
+        pid = int(pid_path.read_text().strip())
+        os.kill(pid, 0)
+        return True
+    except (ValueError, ProcessLookupError, OSError):
+        pid_path.unlink(missing_ok=True)
+        return False
+
+
 def main():
+    if len(sys.argv) >= 3 and sys.argv[1] == "--alive":
+        sys.exit(0 if is_alive(sys.argv[2]) else 1)
     if len(sys.argv) >= 2 and sys.argv[1] == "--worker":
-        run_worker(sys.argv[2], sys.argv[3], sys.stdin.read(), sys.argv[4])
+        job_id, folder, title = sys.argv[2], sys.argv[3], sys.argv[4]
+        prompt_path = Path(sys.argv[5]) if len(sys.argv) >= 6 else None
+        if prompt_path and prompt_path.is_file():
+            prompt = prompt_path.read_text(encoding="utf-8", errors="replace")
+            prompt_path.unlink(missing_ok=True)
+        else:
+            prompt = sys.stdin.read()
+        run_worker(job_id, folder, prompt, title)
         return
     if len(sys.argv) < 4:
         sys.exit("usage: headless_repair.py <folder> <instructions> <title>")
     folder, instructions, title = sys.argv[1], sys.argv[2], sys.argv[3]
     job_id = "rep-" + uuid.uuid4().hex[:8]
     REPAIR_DIR.mkdir(parents=True, exist_ok=True)
-    p = subprocess.Popen(
-        [sys.executable, os.path.abspath(__file__), "--worker", job_id, folder, title],
-        stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        start_new_session=True, text=True,
-    )
-    p.stdin.write(instructions)
-    p.stdin.close()
+    prompt_path = REPAIR_DIR / f"{job_id}.prompt"
+    prompt_path.write_text(instructions, encoding="utf-8")
+    worker_cmd = [sys.executable, os.path.abspath(__file__), "--worker", job_id, folder, title, str(prompt_path)]
+    sr = shutil.which("systemd-run")
+    launched = False
+    if sr:
+        try:
+            r = subprocess.run(
+                [sr, "--user", "--no-block", "--collect",
+                 f"--unit=routines-repair-{job_id}", f"--description={title[:80]}",
+                 "--", *worker_cmd],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                timeout=15,
+            )
+            launched = r.returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            launched = False
+    if not launched:
+        subprocess.Popen(
+            worker_cmd,
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
     print(job_id)
 
 
