@@ -95,23 +95,31 @@ def run_worker(job_id, folder, prompt, title):
             combined = (r.stdout + "\n" + r.stderr).strip()
             log_path.write_text(f"# {title}\n# model: {used} (exit {r.returncode})\n\n{combined}\n")
             if r.returncode == 0 and combined:
-                # Extract clean text from json stream if opencode
+                # Keep only the final text message (never concatenate intermediate thinking steps)
                 texts = []
                 for line in r.stdout.splitlines():
                     try:
                         ev = json.loads(line)
                         if ev.get("type") == "text":
-                            texts.append(str((ev.get("part") or {}).get("text") or ""))
+                            t = str((ev.get("part") or {}).get("text") or "").strip()
+                            if t:
+                                texts.append(t)
                         elif ev.get("event") == "result":
-                            texts.append(str((ev.get("result") or {}).get("response") or ""))
+                            t = str((ev.get("result") or {}).get("response") or "").strip()
+                            if t:
+                                texts.append(t)
                     except ValueError:
                         pass
-                output = ("".join(texts).strip() or combined)[-500:]
+                final_msg = (texts[-1] if texts else combined).strip()
+                output = final_msg.splitlines()[0][:220] if final_msg else ""
                 ok = True
                 break
-        icon = "✅" if ok else "⚠️"
-        status = "fixed" if ok else "needs you"
-        send_telegram(f"{icon} {title} ({status} · {used})\n{output or 'See Routines → Repairs'}\nLog: {log_path.name}")
+        import re
+        needs_human = (not ok) or bool(re.search(
+            r"action requise|mot de passe|2fa|captcha|décision|à toi|needs? (?:you|human|action)",
+            final_msg if ok else "", re.I))
+        if needs_human:
+            send_telegram(f"⚠️ {title}\n{output or 'Failed — see Routines → Repairs'}")
     finally:
         pid_path.unlink(missing_ok=True)
 
