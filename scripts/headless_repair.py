@@ -64,6 +64,7 @@ def run_worker(job_id, folder, prompt, title):
     log_path = REPAIR_DIR / f"{job_id}.log"
     pid_path = REPAIR_DIR / f"{job_id}.pid"
     pid_path.write_text(str(os.getpid()))
+    log_path.write_text(f"# {title}\n# status: running (pid {os.getpid()})\n")
     oc_bin = shutil.which("opencode") or str(Path.home() / ".opencode/bin/opencode")
     agy_bin = shutil.which("agy") or str(Path.home() / ".local/bin/agy")
     env = {k: v for k, v in os.environ.items() if k not in ("TMUX", "TMUX_PANE", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT")}
@@ -77,14 +78,13 @@ def run_worker(job_id, folder, prompt, title):
                 cmd.append(prompt)
                 used = model or "opencode"
             else:
-                cmd = [agy_bin, "--dangerously-skip-permissions", "--input-format", "stream-json",
-                       "--output-format", "stream-json", "--settings",
-                       json.dumps({"trustedWorkspaces": [os.path.realpath(folder)]})]
+                cmd = [agy_bin, "-p", prompt, "--output-format", "text",
+                       "--dangerously-skip-permissions", "--disable-slash-commands",
+                       "--settings", json.dumps({"trustedWorkspaces": [os.path.realpath(folder)]})]
                 if model:
                     cmd += ["--model", model]
                 if effort:
                     cmd += ["--effort", effort]
-                cmd += ["-i", prompt]
                 used = f"agy:{model or 'default'}"
             try:
                 r = subprocess.run(cmd, cwd=folder, capture_output=True, text=True, timeout=1800, env=env,
