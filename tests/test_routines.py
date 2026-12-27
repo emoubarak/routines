@@ -703,10 +703,12 @@ class Serveur(unittest.TestCase):
 
     def test_etat_borne_trie_et_compte_tout(self):
         t = time.time()
+        old_stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(t - 80000))
+        day_stamp = time.strftime("%Y%m%d", time.localtime(t))
         sheet("vieil-echec", 'nom = "Vieil"\nquand = "daily"\nmoteur = "haiku"\nconsigne = "c"\n')
-        faux_passage("vieil-echec", "20261220-000000", "echec", t - 80000)
+        faux_passage("vieil-echec", old_stamp, "echec", t - 80000)
         for i in range(320):
-            faux_passage("bavarde2", f"20261223-{i:06d}", "ok", t - 400 + i)
+            faux_passage("bavarde2", f"{day_stamp}-{i:06d}", "ok", t - 400 + i)
         d = self.req("/api/state")[1]
         debuts = [j["started"] for j in d["runs"]]
         self.assertEqual(debuts, sorted(debuts, reverse=True))
