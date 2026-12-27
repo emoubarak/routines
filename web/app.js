@@ -8,6 +8,7 @@ const ICONS = {
   schedule: '<rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2v4M16 2v4"/>',
   "to-review": '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/>',
   history: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  repairs: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
 };
 const FAILURES = ["echec", "delai", "interrompu"];
@@ -195,6 +196,7 @@ function renderNav() {
     link("schedule", "Schedule", "") +
     link("to-review", "To review", c.to_review || "", "orange") +
     link("history", "History", S.state ? openFailures().length || "" : "", "red") +
+    link("repairs", "Repairs", "") +
     '<div class="sep"></div>' + link("settings", "Settings", "");
   const v = (location.hash.slice(1) || "today").split("/")[0];
   const active = {task: "schedule", run: "history"}[v] || v;
@@ -215,7 +217,7 @@ async function router(refresh) {
   if (!S.state) return;
   const y = scrollY;
   try {
-    const views = {today: todayView, schedule: scheduleView, "to-review": toReview, history: historyView, task: () => taskView(a), run: () => runView(a, b), settings: settings};
+    const views = {today: todayView, schedule: scheduleView, "to-review": toReview, history: historyView, repairs: repairsView, task: () => taskView(a), run: () => runView(a, b), settings: settings};
     const html = await (Object.hasOwn(views, v) ? views[v] : todayView)();
     if ((refresh && isEditing()) || turn !== router.turn) return;
     const folds = refresh ? new Map($$("details", view).map(d => [foldKey(d), d.open])) : new Map();
@@ -582,6 +584,26 @@ async function runView(id, p) {
   h += `<section><div class="head"><h2>Result</h2></div>${j.result ? `<div class="md">${md(j.result)}</div>` : `<div class="empty">${j.status === "en_cours" ? "No result yet." : "No result written."}</div>`}</section>`;
   if (j.drafts?.length) h += `<section><div class="head"><h2>Drafts<span class="count-n">${j.drafts.length}</span></h2></div><div class="drafts">${j.drafts.map(b => draftCard({...b, task: id, run: p, task_name: j.name})).join("")}</div></section>`;
   h += `<section><details class="fold" ${j.status !== "ok" ? "open" : ""}><summary>Run log${j.log_cut ? " (last part only)" : ""}</summary><pre class="text">${esc(j.log || "empty")}</pre></details></section>`;
+  return h;
+}
+
+// ---- Repairs -------------------------------------------------------------------------------------------------------------
+async function repairsView() {
+  const data = await api("/api/repairs");
+  const list = data.repairs || [];
+  let h = title("Repairs", "", "", "", "Headless alert repair runs (no tmux terminal); summaries are sent on Telegram.");
+  if (!list.length) return h + `<section><p class="muted">No headless repair logs yet.</p></section>`;
+  h += `<section><div class="rows">${list.map(r => {
+    const dt = new Date((r.mtime || 0) * 1000).toLocaleString("en-GB", {dateStyle: "short", timeStyle: "short"});
+    return `<div class="card" style="padding:14px 16px;margin-bottom:10px">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px">
+        <div style="display:flex;align-items:center;gap:8px">${pill(r.running ? "run" : "ok", r.running ? "Running" : "Done")}<strong>${esc(r.id)}</strong></div>
+        <span class="muted">${esc(dt)} · ${Math.max(1, Math.round((r.size || 0) / 1024))} KB</span>
+      </div>
+      <div class="muted" style="margin-top:6px">${esc(r.title || "")}</div>
+      <details style="margin-top:8px"><summary>Log output</summary><pre style="white-space:pre-wrap;font-size:12px;margin-top:8px;max-height:360px;overflow:auto">${esc(r.tail || "")}</pre></details>
+    </div>`;
+  }).join("")}</div></section>`;
   return h;
 }
 

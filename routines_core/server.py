@@ -158,6 +158,34 @@ def unit_log(unit: str) -> str:
     return p.stdout[-60000:] or "The log is empty."
 
 
+def _headless_repairs(limit=30):
+    folder = Path.home() / ".local/share/routines/repairs"
+    if not folder.is_dir():
+        return []
+    logs = sorted(folder.glob("*.log"), key=lambda p: p.stat().st_mtime, reverse=True)[:limit]
+    out = []
+    for p in logs:
+        jid = p.stem
+        pid_file = folder / f"{jid}.pid"
+        running = False
+        if pid_file.is_file():
+            try:
+                pid = int(pid_file.read_text().strip())
+                os.kill(pid, 0)
+                running = True
+            except (ValueError, OSError):
+                pass
+        try:
+            text = p.read_text(errors="replace")
+            st = p.stat()
+        except OSError:
+            continue
+        first = next((l.strip() for l in text.splitlines() if l.strip()), jid)
+        out.append({"id": jid, "title": first[:140], "mtime": int(st.st_mtime),
+                    "size": st.st_size, "running": running, "tail": text[-3000:]})
+    return out
+
+
 class Page(BaseHTTPRequestHandler):
     server_version = "routines"
 
@@ -244,6 +272,8 @@ class Page(BaseHTTPRequestHandler):
                                    "projects": sentence.project_list(), "profiles": sentence.agent_profiles()})
             if u.path == "/api/log":
                 return self._json({"log": unit_log(q.get("unit", q.get("unite", "")))})
+            if u.path == "/api/repairs":
+                return self._json({"repairs": _headless_repairs()})
             if u.path in ("/api/when", "/api/quand"):
                 r = core.when(q.get("q", ""), 3)
                 return self._json(r if u.path == "/api/when" else
