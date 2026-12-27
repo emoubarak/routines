@@ -106,11 +106,12 @@ def run_worker(job_id, folder, prompt, title):
                             texts.append(str((ev.get("result") or {}).get("response") or ""))
                     except ValueError:
                         pass
-                output = ("".join(texts).strip() or combined)[-1800:]
+                output = ("".join(texts).strip() or combined)[-500:]
                 ok = True
                 break
-        status = "fixed" if ok else "failed"
-        send_telegram(f"🔧 {title} ({status} · {used})\n\n{output or 'No output. See ' + str(log_path)}")
+        icon = "✅" if ok else "⚠️"
+        status = "fixed" if ok else "needs you"
+        send_telegram(f"{icon} {title} ({status} · {used})\n{output or 'See Routines → Repairs'}\nLog: {log_path.name}")
     finally:
         pid_path.unlink(missing_ok=True)
 
