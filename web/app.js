@@ -9,7 +9,22 @@ const ICONS = {
   "to-review": '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/>',
   history: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   repairs: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
-  settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
+  settings: '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  alert: '<path d="M12 9v4M12 17h.01M10.3 4.2 2.6 17.6A2 2 0 0 0 4.3 20.6h15.4a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0Z"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+  xcircle: '<circle cx="12" cy="12" r="9"/><path d="m15 9-6 6M9 9l6 6"/>',
+  checkcircle: '<circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.3 2.3 4.7-5"/>',
+  ext: '<path d="M7 17 17 7M7 7h10v10"/>',
+  chev: '<path d="m6 9 6 6 6-6"/>',
+  chevr: '<path d="m9 18 6-6-6-6"/>',
+  copy: '<rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15"/>',
+  refresh: '<path d="M20 11a8 8 0 1 0-2.3 6M20 4v7h-7"/>',
+  more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+  play: '<path d="M7 5v14l12-7Z"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
 };
 const FAILURES = ["echec", "delai", "interrompu"];
 const STATUSES = {ok: ["ok", "Succeeded"], echec: ["bad", "Failed"], delai: ["bad", "Timed out"], interrompu: ["warn", "Interrupted"],
@@ -19,9 +34,10 @@ const draftTitle = t => String(t || "");
 const STARTED_BY = {reparation: "by the agent that fixed it", minuteur: "by the schedule", page: "from the page", terminal: "from the terminal", reessai: "as a retry", rattrapage: "as a catch-up"};
 // ---- helpers --------------------------------------------------------------------------------------------------
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
-const ic = (n, t = 18) => `<svg width="${t}" height="${t}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[n] || ""}</svg>`;
+const ic = (n, t = 16) => `<svg class="i" width="${t}" height="${t}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ""}</svg>`;
 const pill = (cls, txt) => `<span class="pill ${cls}">${esc(txt)}</span>`;
 const status = s => pill(...(STATUSES[s] || ["idle", s || "unknown"]));
+const alertIcon = n => `<div class="ic">${ic(n)}</div>`;
 // Failure settled since (a later run succeeded): shown as "Fixed", not "Failed"
 const fixed = j => j.settled === "resolu" && j.settled_by;
 const OLD_VIEWS = {aujourdhui: "today", planning: "schedule", "a-valider": "to-review", historique: "history", tache: "task",
@@ -55,7 +71,7 @@ function relative(ts) {
   return s >= 0 ? `in ${t}` : `${t} ago`;
 }
 // systemd only re-arms a timer when the service it started ends: for that minute its "next" time is already past.
-// The next run of a Routines task is recomputed server side; other timers are read as they are, never shown as "… ago".
+// The next run of a Routines task is recomputed server side; other timers are read as they are, never shown as "ago".
 const justStarting = ts => ts && ts <= S.state.now + 2;
 const relativeNext = ts => justStarting(ts) ? "starting now" : relative(ts);
 const nextCell = ts => !ts ? '<span class="muted">none planned</span>' : justStarting(ts) ? '<span class="muted">starting now</span>' : `${dateText(ts)}<small>${relative(ts)}</small>`;
@@ -72,13 +88,14 @@ const unavailable = reason => reason ? `aria-disabled="true" data-reason="${esc(
 function toast(txt, isBad, undo) {
   const t = $("#toast");
   t.textContent = txt; t.className = "on" + (isBad ? " bad" : "");
+  try { t.hidePopover(); t.showPopover(); } catch {}
   if (undo) {   // a wrong click can be undone (Approve and Reject sit side by side)
     const b = document.createElement("button");
     b.type = "button"; b.textContent = "Undo"; b.className = "undo";
-    b.addEventListener("click", () => { t.className = ""; undo(); });
+    b.addEventListener("click", () => { t.className = ""; try { t.hidePopover(); } catch {} undo(); });
     t.append(" ", b);
   }
-  clearTimeout(toast.t); toast.t = setTimeout(() => t.className = "", Math.max(isBad || undo ? 6000 : 2600, Math.min(10000, txt.length * 45)));
+  clearTimeout(toast.t); toast.t = setTimeout(() => { t.className = ""; try { t.hidePopover(); } catch {} }, Math.max(isBad || undo ? 6000 : 2600, Math.min(10000, txt.length * 45)));
 }
 async function api(path, body) {
   const opts = body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json", "X-Routines": "1"}, body: JSON.stringify(body)};
@@ -110,50 +127,53 @@ function md(text) {
 }
 function externalLink(u) { return /^https?:\/\//.test(u || "") ? u : ""; }
 
-// ---- custom menu (no native <select>) ---------------------------------------------------------------------------------
+// ---- custom menu (no native select) ---------------------------------------------------------------------------------
 function menu(button, items, pick, {filter = false, value = null} = {}) {
   if (menu.open && menu.button === button) { closeMenu(); return; }   // second press on the same button: close
   closeMenu();
   const m = document.createElement("div");
-  m.className = "menu"; m.setAttribute("role", "menu");
+  m.className = "menu"; m.setAttribute("role", "menu"); m.tabIndex = -1;
   const render = q => {
     let html = "", grp = null;
     for (const it of items.filter(i => !q || (i.label + " " + (i.group || "")).toLowerCase().includes(q.toLowerCase()))) {
-      if (it.group !== grp) { grp = it.group; if (grp) html += `<div class="grp">${esc(grp)}</div>`; }
-      html += `<button type="button" role="menuitem" data-v="${esc(it.value)}" class="${it.value === value ? "sel" : ""}">${esc(it.label)}${it.rare ? '<span class="rare">rare</span>' : ""}${it.hint ? `<span class="h">${esc(it.hint)}</span>` : ""}</button>`;
+      if (it.group !== grp) { grp = it.group; if (grp) html += `<div class="grp" role="presentation">${esc(grp)}</div>`; }
+      html += `<button type="button" role="menuitemradio" aria-checked="${it.value === value}" data-v="${esc(it.value)}" class="${it.value === value ? "sel" : ""}">${esc(it.label)}${it.rare ? '<span class="rare">rare</span>' : ""}${it.hint ? `<span class="h">${esc(it.hint)}</span>` : ""}</button>`;
     }
-    $(".items", m).innerHTML = html || '<div class="grp">No results</div>';
+    $(".items", m).innerHTML = html || '<div class="mempty">No results</div>';
   };
-  m.innerHTML = (filter ? '<input type="search" placeholder="Filter…" aria-label="Filter the list" enterkeyhint="search" autocomplete="off">' : "") + '<div class="items"></div>';
+  m.innerHTML = (filter ? '<input type="search" placeholder="Filter" aria-label="Filter the list" enterkeyhint="search" autocomplete="off">' : "") + '<div class="items"></div>';
   // inside a modal dialog (top layer), a menu appended to body would stay hidden behind it
   (button.closest("dialog[open]") || document.body).appendChild(m);
   render("");
   const place = () => {   // under the button, or above if there is more room; redone when the screen changes (keyboard, scroll)
     const r = button.getBoundingClientRect(), h = window.visualViewport?.height || innerHeight;
-    m.style.minWidth = Math.min(Math.max(240, r.width), innerWidth - 24) + "px";
+    m.style.minWidth = Math.min(Math.max(200, r.width), innerWidth - 16) + "px";
     const below = h - r.bottom - 12, above = r.top - 12;
     m.style.maxHeight = "";
-    const natural = Math.min(m.scrollHeight, 420);
+    const natural = Math.min(m.scrollHeight, 360);
     const goDown = below >= natural || below >= above;
-    m.style.maxHeight = Math.max(120, Math.min(420, goDown ? below : above)) + "px";
+    m.style.maxHeight = Math.max(120, Math.min(360, goDown ? below : above)) + "px";
     m.style.top = (goDown ? r.bottom + 6 : Math.max(8, r.top - 6 - m.offsetHeight)) + "px";
-    m.style.left = Math.max(12, Math.min(r.left, innerWidth - m.offsetWidth - 12)) + "px";
+    m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + "px";
   };
   place();
   menu.place = place;
   menu.button = button; button.setAttribute("aria-expanded", "true");   // menu open: tells screen readers (and agents) that the list is there
   const field = $("input", m);
-  if (field) field.addEventListener("input", () => render(field.value));
+  if (field) field.addEventListener("input", () => { render(field.value); place(); });
   // keyboard: focus in the list; touch: only the current choice is highlighted
   const sel = $("button.sel", m);
   if (sel) m.scrollTop = Math.max(0, sel.offsetTop - m.clientHeight / 2);
-  if (field && !isTouch()) field.focus(); else (sel || (isTouch() ? null : $("button[data-v]", m)))?.focus({preventScroll: true});
+  if (field && !isTouch()) field.focus(); else if (sel) sel.focus({preventScroll: true}); else if (!isTouch()) $("button[data-v]", m)?.focus({preventScroll: true}); else m.focus({preventScroll: true});
   m.addEventListener("click", e => { const b = e.target.closest("button[data-v]"); if (b) { closeMenu(); button.focus(); pick(b.dataset.v); } });
   m.addEventListener("keydown", e => {
     const bs = $$("button[data-v]", m), i = bs.indexOf(document.activeElement);
-    if (e.key === "ArrowDown") { e.preventDefault(); bs[Math.min(bs.length - 1, i + 1)]?.focus(); }
-    else if (e.key === "ArrowUp") { e.preventDefault(); (i <= 0 && field ? field : bs[Math.max(0, i - 1)])?.focus(); }
+    if (e.key === "ArrowDown") { e.preventDefault(); if (field && document.activeElement === field) (bs[0] || field).focus(); else bs[Math.min(bs.length - 1, i + 1)]?.focus(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); if (i <= 0 && field && document.activeElement !== field) field.focus(); else if (i <= 0 && !field) bs[bs.length - 1]?.focus(); else bs[Math.max(0, i - 1)]?.focus(); }
+    else if (e.key === "Home") { e.preventDefault(); (bs[0] || field)?.focus(); }
+    else if (e.key === "End") { e.preventDefault(); bs[bs.length - 1]?.focus(); }
     else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeMenu(); button.focus(); }
+    else if (e.key === "Tab") { closeMenu(); }
     else if (e.key === "Enter" && document.activeElement === field) { e.preventDefault(); bs[0]?.click(); }
   });
   setTimeout(() => document.addEventListener("pointerdown", menu.outside = e => { if (!m.contains(e.target) && !button.contains(e.target)) closeMenu(); }), 0);
@@ -240,7 +260,7 @@ function focusKey(el) {
   const card = el.closest("[data-key]");
   return (card ? `[data-key="${CSS.escape(card.dataset.key)}"] ` : "") + el.tagName.toLowerCase() + attrs.map(a => `[${a}="${CSS.escape(el.getAttribute(a))}"]`).join("");
 }
-const errorPage = m => `<div class="page"><div class="empty"><b>Can't load Routines</b><span>${esc(m)}</span><button class="btn pri" data-act="reload">Retry</button></div></div>`;
+const errorPage = m => `<div class="page"><div class="empty"><b>Can't load Routines</b><span>${esc(m)}</span><button class="btn pri" data-act="reload">${ic("refresh", 14)}Retry</button></div></div>`;
 const title = (t, sub, actions = "", crumbs = "", tip = "") => `${crumbs ? `<div class="crumbs">${crumbs}</div>` : ""}<div class="title"><div><h1${tip ? ` title="${esc(tip)}"` : ""}>${esc(t)}</h1>${sub ? `<div class="sub">${sub}</div>` : ""}</div><div class="actions">${actions}</div></div>`;
 
 // failures of the last 7 days waiting for an action (or with the given `regle`), one entry per task, newest first
@@ -254,7 +274,7 @@ function openFailures(settled) {
   return [...by.values()];
 }
 const FREQUENT = /^(every \d+ min|every minute)/;
-const nextRow = p => `<a class="row l-next" href="${esc(p.link)}"><div class="name">${esc(p.name)}</div><div class="cell">${nextCell(p.when)}</div><div class="cell"><span class="chip ${p.src === "Routines" ? "src" : ""}">${p.src}</span></div><div class="cell hide-m"></div><div></div></a>`;
+const nextRow = p => `<a class="row l-next" href="${esc(p.link)}"><div class="name">${esc(p.name)}</div><div class="cell">${nextCell(p.when)}</div><div><span class="chip ${p.src === "Routines" ? "src" : ""}">${esc(p.src)}</span></div></a>`;
 
 // ---- Today -------------------------------------------------------------------------------------------------------
 function allUpcoming(hours) {
@@ -276,14 +296,15 @@ function todayView() {
   const failedCount = e.runs.filter(j => FAILURES.includes(j.status) && j.started > now - 7 * 86400).length;
   const openOnes = openFailures();   // neither hidden, nor followed by a success, nor paused since
   const upcoming = allUpcoming(24), next = allUpcoming(24 * 366).find(p => p.src === "Routines");
-  let h = title("Today", "", `<button class="btn" data-act="refresh">Refresh</button>`, "", "Scheduled AI tasks: what is running, what waits for your approval, what is coming.");
-  // a card only for what has a value; the rest in one discreet line
+  let h = title("Today", "", `<button class="btn" data-act="refresh">${ic("refresh", 14)}Refresh</button>`, "", "Scheduled AI tasks: what is running, what waits for your approval, what is coming.");
+  if (!e.tasks.length) return h + `<div class="empty"><b>No tasks yet</b><span>Schedule a task that runs by itself, then review what it produces here.</span><button class="btn pri" data-act="new-task">${ic("plus", 14)}New task</button></div>`;
+  // a stat only for what has a value; the rest in one quiet line
   const cards = [], quietLine = [];
   const stat = (n, cls, href, label, extra = "", tip = "") => n
     ? cards.push(`<a class="kpi ${cls}" href="${href}" ${extra} title="${esc(tip)}"><div class="v">${n}</div><div class="l">${label}</div></a>`)
-    : quietLine.push(`<a href="${href}" ${extra} title="${esc(tip)}">0 ${label.toLowerCase()}</a>`);
+    : null;
   stat(runningRuns.length, "run", "#history", "Running");
-  stat(c.to_review, "warn", "#to-review", "Drafts to review");
+  stat(c.to_review, "warn", "#to-review", c.to_review === 1 ? "Draft to review" : "Drafts to review");
   if (openOnes.length || !failedCount) stat(openOnes.length, "bad", "#history", openOnes.length === 1 ? "Failing task" : "Failing tasks", 'data-failures="1"', `${plur(failedCount, "failed run")} in 7 days, settled ones included`);
   if (!openOnes.length && failedCount) quietLine.push(`<a href="#history" data-failures="1">${plur(failedCount, "failed run")} in 7 days, none waiting</a>`);
   quietLine.push(next ? `<a href="${esc(next.link)}">Next routine ${relativeNext(next.when)}: ${esc(next.name)}</a>` : `<a href="#schedule">No routine scheduled</a>`);
@@ -291,23 +312,22 @@ function todayView() {
   h += `<div class="quiet">${quietLine.join("")}</div>`;
   if (runningRuns.length) h += `<section><div class="head"><h2>Running</h2></div><div class="rows">${runningRuns.map(runRow).join("")}</div></section>`;
   const todo = [];
-  if (c.to_review) todo.push(`<div class="alert attention"><div class="ic">!</div><div><b>${plur(c.to_review, "draft")} to review</b><div class="det">Nothing is published without your approval.</div></div><div class="cs"><a class="btn pri" href="#to-review">Review</a></div></div>`);
+  if (c.to_review) todo.push(`<div class="alert attention">${alertIcon("alert")}<div><b>${plur(c.to_review, "draft")} to review</b><div class="det">Nothing is published without your approval.</div></div><div class="cs"><a class="btn pri" href="#to-review">Review</a></div></div>`);
   for (const js of openOnes) {
     const j = js[0], what = js.length > 1 ? `failed ${js.length} times` : (STATUSES[j.status] || [, j.status])[1].toLowerCase();
-    todo.push(`<div class="alert severe"><div class="ic">×</div><div><b>${esc(j.name)}: ${esc(what)}</b><div class="det summary">${js.length > 1 ? "last " : ""}${dateText(j.started)} · ${esc(j.explanation || j.summary || "see the log")}</div></div><div class="cs"><a class="btn" href="#run/${esc(j.task)}/${esc(j.run)}">View</a><button class="btn" data-act="run" data-id="${esc(j.task)}">Run again</button><button class="btn ghost" data-act="hide" data-id="${esc(j.task)}" data-p="${esc(js.map(x => x.run).join(","))}" aria-label="Hide the alert \u201c${esc(j.name)}\u201d" title="Remove from this list (the runs stay in History)">Hide</button></div></div>`);
+    todo.push(`<div class="alert severe">${alertIcon("xcircle")}<div><b>${esc(j.name)}: ${esc(what)}</b><div class="det summary">${js.length > 1 ? "Last failure " : ""}${dateText(j.started)}. ${esc(j.explanation || j.summary || "See the log")}</div></div><div class="cs"><a class="btn" href="#run/${esc(j.task)}/${esc(j.run)}">View</a><button class="btn" data-act="run" data-id="${esc(j.task)}">Run again</button><button class="btn ghost" data-act="hide" data-id="${esc(j.task)}" data-p="${esc(js.map(x => x.run).join(","))}" aria-label="Hide alert for ${esc(j.name)}" title="Remove from this list (the runs stay in History)">Hide</button></div></div>`);
   }
-  for (const t of e.tasks.filter(t => t.problems.length)) todo.push(`<div class="alert severe"><div class="ic">×</div><div><b>Task file \u201c${esc(t.name)}\u201d rejected</b><div class="det">${esc(t.problems.join(" ; "))}</div></div><div class="cs"><a class="btn" href="#task/${esc(t.id)}">View</a></div></div>`);
-  for (const t of e.tasks.filter(t => t.paused && t.paused_by === "script")) todo.push(`<div class="alert attention"><div class="ic">!</div><div><b>${esc(t.name)}: paused itself</b><div class="det summary">${esc(t.pause_reason || "Waiting for your decision")}</div></div><div class="cs"><a class="btn" href="#task/${esc(t.id)}">View</a><button class="btn" data-act="resume" data-id="${esc(t.id)}">Resume</button></div></div>`);
-  if (!e.telegram) todo.push(`<div class="alert info"><div class="ic">i</div><div><b>Telegram notifications not connected</b><div class="det">TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID are missing from ~/.config/routines/telegram.env: failures will not be sent to you.</div></div></div>`);
-  h += `<section><div class="head"><h2>Needs you</h2></div>${todo.length ? `<div class="alerts">${todo.join("")}</div>` : '<div class="empty row-quiet">Nothing needs you ✓</div>'}`;
+  for (const t of e.tasks.filter(t => t.problems.length)) todo.push(`<div class="alert severe">${alertIcon("xcircle")}<div><b>Task file “${esc(t.name)}” rejected</b><div class="det">${esc(t.problems.join("; "))}</div></div><div class="cs"><a class="btn" href="#task/${esc(t.id)}">View</a></div></div>`);
+  for (const t of e.tasks.filter(t => t.paused && t.paused_by === "script")) todo.push(`<div class="alert attention">${alertIcon("alert")}<div><b>${esc(t.name)}: paused itself</b><div class="det summary">${esc(t.pause_reason || "Waiting for your decision")}</div></div><div class="cs"><a class="btn" href="#task/${esc(t.id)}">View</a><button class="btn" data-act="resume" data-id="${esc(t.id)}">Resume</button></div></div>`);
+  if (!e.telegram) todo.push(`<div class="alert info">${alertIcon("info")}<div><b>Telegram notifications not connected</b><div class="det">TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID are missing from ~/.config/routines/telegram.env. Failures are not sent.</div></div></div>`);
+  h += `<section><div class="head"><h2>Needs you</h2></div>${todo.length ? `<div class="alerts">${todo.join("")}</div>` : `<div class="empty-inline">${ic("check", 14)}Nothing needs you</div>`}</section>`;
   // usage limit: not a failure, the task restarts by itself after the reset
   for (const t of e.tasks) {
     const j = t.last;
     if (j?.status !== "limite") continue;
-    h += `<a class="discreet" href="#run/${esc(t.id)}/${esc(j.run)}">${esc(t.name)}: waiting for the Claude usage limit. ${j.resume_scheduled === false ? "Not rescheduled (task paused or inactive): use Run" : j.resume_at ? `Starts again by itself around ${esc(resumeTime(j.resume_at))}` : "Starts again by itself after the reset"}${j.limit_label ? ` (${esc(j.limit_label)})` : ""}</a>`;
+    h += `<a class="discreet" href="#run/${esc(t.id)}/${esc(j.run)}">${ic("clock", 14)}<span>${esc(t.name)}: waiting for the Claude usage limit. ${j.resume_scheduled === false ? "Not rescheduled (task paused or inactive): use Run" : j.resume_at ? `Starts again by itself around ${esc(resumeTime(j.resume_at))}` : "Starts again by itself after the reset"}${j.limit_label ? ` (${esc(j.limit_label)})` : ""}</span></a>`;
   }
-  for (const js of openFailures("pause")) h += `<a class="discreet" href="#run/${esc(js[0].task)}/${esc(js[0].run)}">${esc(js[0].name)}: paused after ${plur(js.length, "failed run")}, last ${dateText(js[0].started)}</a>`;
-  h += "</section>";
+  for (const js of openFailures("pause")) h += `<a class="discreet" href="#run/${esc(js[0].task)}/${esc(js[0].run)}">${ic("clock", 14)}<span>${esc(js[0].name)}: paused after ${plur(js.length, "failed run")}, last ${dateText(js[0].started)}</span></a>`;
   // the next few rows; the rest, including what repeats every few minutes, folded
   const heading = upcoming.filter(p => !p.frequent).slice(0, 4), rest = upcoming.filter(p => !heading.includes(p));
   h += `<section><div class="head"><h2>Next 24 hours</h2><a href="#schedule">Full schedule</a></div>${upcoming.length ? `${heading.length ? `<div class="rows">${heading.map(nextRow).join("")}</div>` : ""}${rest.length ? `<details class="fold more"><summary>More (${rest.length})</summary><div class="rows">${rest.map(nextRow).join("")}</div></details>` : ""}` : '<div class="empty row-quiet">No runs planned in the next 24 hours.</div>'}</section>`;
@@ -319,7 +339,7 @@ function todayView() {
 }
 function runRow(j) {
   const isRunning = j.status === "en_cours";
-  return `<a class="row l-run" title="Started ${esc(STARTED_BY[j.by] || j.by || "")} · cost ${j.cost == null ? "not counted" : "$" + j.cost.toFixed(3)}" href="#run/${esc(j.task)}/${esc(j.run)}"><div class="name">${esc(j.name)}<small>${fixed(j) ? esc(fixedText(j)) + " · " : ""}${esc(j.explanation || j.summary || (isRunning ? "running…" : ""))}</small></div>
+  return `<a class="row l-run" title="Started ${esc(STARTED_BY[j.by] || j.by || "")}, cost ${j.cost == null ? "not counted" : "$" + j.cost.toFixed(3)}" href="#run/${esc(j.task)}/${esc(j.run)}"><div class="name">${esc(j.name)}<small title="${esc(fixed(j) ? fixedText(j) + " " + (j.explanation || j.summary || "") : j.explanation || j.summary || (isRunning ? "running" : ""))}">${fixed(j) ? esc(fixedText(j)) + " " : ""}${esc(j.explanation || j.summary || (isRunning ? "running" : ""))}</small></div>
     <div class="cell">${dateText(j.started)}<small>${isRunning ? `for ${duration(Math.round(S.state.now - j.started))}` : relative(j.started)}</small></div>
     <div class="cell hide-m">${isRunning ? "" : duration(j.duration)}<small>${j.drafts ? plur(j.drafts, "draft") : ""}</small></div>
     <div class="cell hide-m">${j.cost == null ? "" : cost(j)}<small>${j.by === "minuteur" ? "" : `started ${STARTED_BY[j.by] || esc(j.by || "")}`}</small></div>
@@ -344,16 +364,16 @@ function scheduleView() {
       keepAI(c.engine_family));
   const seg = (key, opts, name) => `<div class="seg" role="group" aria-label="${name}">${opts.map(([v, l]) => `<button type="button" class="${f[key] === v ? "on" : ""}" data-f="${key}" data-v="${v}" aria-pressed="${f[key] === v}">${l}</button>`).join("")}</div>`;
   const total = (show("routines") ? tasks.length : 0) + (show("pc") ? mins.length : 0) + (show("agents") ? agents.length : 0) + (show("others") ? others.length : 0);
-  let h = title("Schedule", "", `<button class="btn pri" data-act="new-task">New task</button>`, "", "Everything scheduled on this machine. Routines tasks can be paused here; the rest is read only.");
+  let h = title("Schedule", "", `<button class="btn pri" data-act="new-task">${ic("plus", 14)}New task</button>`, "", "Everything scheduled on this machine. Routines tasks can be paused here; the rest is read only.");
   h += `<div class="filters"><span class="lab">Source</span>${seg("src", [["all", "All"], ["routines", "Routines"], ["pc", 'PC timers'], ["agents", "Browsie"], ["others", "Other"]], "Source")}
     <span class="lab">Status</span>${seg("state", [["all", "All"], ["active", "Active"], ["pause", "Paused"]], "Status")}
     <span class="lab">Model</span>${seg("ai", [["all", "All"], ["local", "Local"], ["agy", "Antigravity"], ["openrouter", "OpenRouter"], ["none", "No AI"]], "Model")}
-    <input type="search" id="q" placeholder="Search tasks…" value="${esc(f.q)}" aria-label="Search tasks" enterkeyhint="search" autocomplete="off"><span class="n" role="status">${plur(total, "result")}</span></div>`;
+    <input type="search" id="q" placeholder="Search tasks" value="${esc(f.q)}" aria-label="Search tasks" enterkeyhint="search" autocomplete="off"><span class="n" role="status">${plur(total, "result")}</span></div>`;
   const chips = [];
-  if (f.src !== "all") chips.push(`<button data-clear="src">Source: ${{routines: "Routines", pc: "PC timers", agents: "Browsie", others: "Other"}[f.src]} ×</button>`);
-  if (f.state !== "all") chips.push(`<button data-clear="state">${f.state === "active" ? "Active" : "Paused"} ×</button>`);
-  if (f.ai !== "all") chips.push(`<button data-clear="ai">Model: ${{local: "Local", agy: "Antigravity", openrouter: "OpenRouter", none: "No AI"}[f.ai]} ×</button>`);
-  if (f.q) chips.push(`<button data-clear="q">\u201c${esc(f.q)}\u201d ×</button>`);
+  if (f.src !== "all") chips.push(`<button data-clear="src">Source: ${{routines: "Routines", pc: "PC timers", agents: "Browsie", others: "Other"}[f.src]} ${ic("x", 12)}</button>`);
+  if (f.state !== "all") chips.push(`<button data-clear="state">${f.state === "active" ? "Active" : "Paused"} ${ic("x", 12)}</button>`);
+  if (f.ai !== "all") chips.push(`<button data-clear="ai">Model: ${{local: "Local", agy: "Antigravity", openrouter: "OpenRouter", none: "No AI"}[f.ai]} ${ic("x", 12)}</button>`);
+  if (f.q) chips.push(`<button data-clear="q">“${esc(f.q)}” ${ic("x", 12)}</button>`);
   if (chips.length) h += `<div class="active-filters">${chips.join("")}<button data-clear="all">Clear all</button></div>`;
   if (show("routines")) {
     h += `<section><div class="head"><h2>Routines tasks<span class="count-n">${tasks.length}</span></h2></div>`;
@@ -362,10 +382,10 @@ function scheduleView() {
     const range = f.state === "all" && !q ? tasks.filter(t => (t.paused || !t.active) && t.paused_by !== "script" && !t.problems.length && !t.running) : [];
     const shown = tasks.filter(t => !range.includes(t));
     h += tasks.length ? `${shown.length ? `<div class="rows">${headerRow}${shown.map(taskRow).join("")}</div>` : ""}${range.length ? `<details class="fold more"><summary>Paused or inactive (${range.length})</summary><div class="rows">${range.map(taskRow).join("")}</div></details>` : ""}`
-      : `<div class="empty">${e.tasks.length ? "No tasks match the filters." : "No tasks yet."}<button class="btn pri" data-act="new-task">Create a task</button></div>`;
+      : `<div class="empty">${e.tasks.length ? "No tasks match the filters." : "No tasks yet."}<button class="btn pri" data-act="new-task">${ic("plus", 14)}Create a task</button></div>`;
     h += "</section>";
   }
-  if (show("pc")) {
+  if (show("pc") && (e.others.timers.length || f.src === "pc")) {
     const user = mins.filter(m => !m.system), sys = mins.filter(m => m.system);
     const allQuiet = f.src === "all" && !q && f.state === "all" && user.every(m => m.active && (m.running || !m.last || m.result === "ok"));
     h += `<section><div class="head"><h2>PC timers<span class="count-n">${user.length}</span></h2><span class="muted">systemd, read only</span></div>`;
@@ -373,22 +393,22 @@ function scheduleView() {
     if (sys.length) h += `<details class="fold" style="margin-top:10px"><summary>System timers (${sys.length})</summary><div class="rows">${sys.map(timerRow).join("")}</div></details>`;
     h += "</section>";
   }
-  if (show("agents")) {
+  if (show("agents") && (e.others.agents.length || f.src === "agents")) {
     h += `<section><div class="head"><h2>Scheduled in Browsie<span class="count-n">${agents.length}</span></h2></div>`;
     h += agents.length ? `<div class="rows">${agents.map(j => `<div class="row l-grid"><div class="name">${esc(j.name)}<small>${esc(j.profile ? `profile ${j.profile}` : "")}</small></div><div class="cell">${esc(j.when || "")}</div><div class="cell">${esc(j.state || "")}</div><div class="cell hide-m">${esc(j.engine && j.engine !== "-" ? j.engine : "")}</div><div>${j.paused ? pill("idle", "Paused") : j.error ? pill("bad", "Unreachable") : pill("ok", "Active")}</div></div>`).join("")}</div>`
       : '<div class="empty row-quiet" title="Tasks scheduled in Browsie show up here.">Nothing scheduled.</div>';
     h += "</section>";
   }
-  if (show("others")) {
-    h += `<section><div class="head"><h2>Other schedules<span class="count-n">${others.length}</span></h2><span class="muted">${(e.others.hermes || []).length ? "Hermes (pause/resume) and crontab (read only)" : "crontab, read only"}</span></div>`;
+  if (show("others") && ((e.others.hermes || []).length || e.others.crontab.length || f.src === "others")) {
+    h += `<section><div class="head"><h2>Other schedules<span class="count-n">${others.length}</span></h2><span class="muted">${(e.others.hermes || []).length ? "Hermes (pause and resume) and crontab (read only)" : "crontab, read only"}</span></div>`;
     h += others.length ? `<div class="rows"><div class="row header-row l-grid"><div>Task</div><div>When</div><div>Next run</div><div>Last run</div><div class="acts"></div></div>${others.map(c => {
       if (c.src === "Hermes") {
         const state = c.error ? pill("bad", "Unreachable") : c.paused ? pill("idle", "Paused") : pill("ok", "Active");
-        const sub = [c.command, c.engine_text].filter(Boolean).join(" · ");
-        const btn = !c.error && c.id ? `<button class="btn ghost" data-act="${c.paused ? "hermes-resume" : "hermes-pause"}" data-id="${esc(c.id)}" aria-label="${c.paused ? "Resume" : "Pause"} \u201c${esc(c.name)}\u201d">${c.paused ? "Resume" : "Pause"}</button>` : "";
-        return `<div class="row l-grid"><div class="name">${esc(c.name)} ${state}<small>${esc(sub)}</small></div><div class="cell">${esc(c.when || "")}</div><div class="cell">${c.next ? nextCell(c.next) : `<span class="muted">${c.paused ? "paused" : "none planned"}</span>`}</div><div class="cell hide-m">${c.last ? `${status(c.last.status)}<small>${relative(c.last.started)}</small>` : '<span class="muted">never run</span>'}</div><div class="acts"><span class="chip">Hermes</span>${btn}</div></div>`;
+        const sub = [c.command, c.engine_text].filter(Boolean).join(" / ");
+        const btn = !c.error && c.id ? `<button class="btn ghost" data-act="${c.paused ? "hermes-resume" : "hermes-pause"}" data-id="${esc(c.id)}" aria-label="${c.paused ? "Resume" : "Pause"} ${esc(c.name)}">${c.paused ? "Resume" : "Pause"}</button>` : "";
+        return `<div class="row l-grid"><div class="name">${esc(c.name)} ${state}<small title="${esc(sub)}">${esc(sub)}</small></div><div class="cell">${esc(c.when || "")}</div><div class="cell">${c.next ? nextCell(c.next) : `<span class="muted">${c.paused ? "paused" : "none planned"}</span>`}</div><div class="cell hide-m">${c.last ? `${status(c.last.status)}<small>${relative(c.last.started)}</small>` : '<span class="muted">never run</span>'}</div><div class="acts"><span class="chip">Hermes</span>${btn}</div></div>`;
       }
-      return `<div class="row l-grid"><div class="name">${esc(c.name)}<small>${esc(c.command || "")}</small></div><div class="cell">${esc(c.when || "")}</div><div class="cell"></div><div class="cell hide-m"></div><div class="acts"><span class="chip">${esc(c.src)}</span></div></div>`;
+      return `<div class="row l-grid"><div class="name">${esc(c.name)}<small title="${esc(c.command || "")}">${esc(c.command || "")}</small></div><div class="cell">${esc(c.when || "")}</div><div class="cell"></div><div class="cell hide-m"></div><div class="acts"><span class="chip">${esc(c.src)}</span></div></div>`;
     }).join("")}</div>` : '<div class="empty">Nothing in crontab.</div>';
     h += "</section>";
   }
@@ -397,20 +417,21 @@ function scheduleView() {
 function taskRow(t) {
   const d = t.last;
   const state = t.problems.length ? pill("bad", "Task file rejected") : t.running ? pill("run", "Running") : t.paused ? pill("idle", "Paused") : !t.active ? pill("idle", t.waiting ? "Waiting" : "Inactive") : "";
-  return `<div class="row clickable l-grid" data-href="#task/${esc(t.id)}"><div class="name">${esc(t.name)} ${state}<small>${esc(t.project ? t.project + " · " : "")}${esc(t.engine_text)}</small></div>
+  const meta = [t.project, t.engine_text].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join("");
+  return `<div class="row clickable l-grid" data-href="#task/${esc(t.id)}" role="link" tabindex="0"><div class="name">${esc(t.name)} ${state}<small class="meta" title="${esc([t.project, t.engine_text].filter(Boolean).join(", "))}">${meta}</small></div>
     <div class="cell">${esc(t.when_text || t.when || "not scheduled")}</div>
     <div class="cell">${t.next ? nextCell(t.next) : `<span class="muted">${t.paused ? "paused" : !t.active ? "inactive" : "none planned"}</span>`}</div>
     <div class="cell">${d ? `${status(d.status)}<small>${relative(d.started)}</small>` : '<span class="muted">never run</span>'}</div>
-    <div class="acts"><button class="btn" data-act="run" data-id="${esc(t.id)}" aria-label="Run \u201c${esc(t.name)}\u201d" ${unavailable(blockedReason(t))}>Run</button>
-      ${t.active ? `<button class="btn ghost" data-act="${t.paused ? "resume" : "pause"}" data-id="${esc(t.id)}" aria-label="${t.paused ? "Resume" : "Pause"} \u201c${esc(t.name)}\u201d">${t.paused ? "Resume" : "Pause"}</button>` : ""}</div></div>`;
+    <div class="acts"><button class="btn" data-act="run" data-id="${esc(t.id)}" aria-label="Run ${esc(t.name)}" ${unavailable(blockedReason(t))}>Run</button>
+      ${t.active ? `<button class="btn ghost" data-act="${t.paused ? "resume" : "pause"}" data-id="${esc(t.id)}" aria-label="${t.paused ? "Resume" : "Pause"} ${esc(t.name)}">${t.paused ? "Resume" : "Pause"}</button>` : ""}</div></div>`;
 }
 const blockedReason = t => t.running ? "Already running" : t.problems?.length ? "Task file rejected: see the details" : t.waiting ? `Waiting: ${t.waiting}` : "";
 function timerRow(m) {
   const res = m.running ? pill("run", "Running") : !m.last ? pill("idle", "Never run") : m.result === "ok" ? pill("ok", "Succeeded") : pill("bad", `Failed (${m.result}${m.code && m.code !== "0" ? ", code " + m.code : ""})`);
-  return `<div class="row l-grid"><div class="name">${esc(m.name)}<small title="${esc(m.command)}">${esc(m.unit)}${m.active ? "" : " · disabled"}</small></div>
+  return `<div class="row l-grid"><div class="name">${esc(m.name)}<small title="${esc(m.command)}">${esc(m.unit)}${m.active ? "" : " / disabled"}</small></div>
     <div class="cell">${esc(m.when || "not scheduled")}</div><div class="cell">${nextCell(m.next)}</div>
     <div class="cell">${res}<small>${m.last ? relative(m.last) : ""}</small></div>
-    <div class="acts"><button class="btn ghost" data-act="log" data-unit="${esc(m.unit)}" data-name="${esc(m.name)}" data-command="${esc(m.command || "")}" aria-label="Log of \u201c${esc(m.name)}\u201d">Log</button></div></div>`;
+    <div class="acts"><button class="btn ghost" data-act="log" data-unit="${esc(m.unit)}" data-name="${esc(m.name)}" data-command="${esc(m.command || "")}" aria-label="Log of ${esc(m.name)}">Log</button></div></div>`;
 }
 
 // ---- To review ---------------------------------------------------------------------------------------------------------
@@ -446,23 +467,23 @@ function toReview() {
   if (f.dSort === "oldest") list.reverse();
   const n = s => filteredDrafts(null, s).length;
   let h = title("To review", "", "", "", "The texts prepared by the tasks (replies, messages, posts). Nothing is published without your approval.");
-  h += `<details class="note"><summary>How approval works</summary>Approve marks the text as ready. A task that has its own sending script picks it up from there; otherwise “Copy” puts the text on the clipboard.</details>`;
+  h += `<details class="note"><summary>How approval works</summary>Approve marks the text as ready. A task that has its own sending script picks it up from there; otherwise Copy puts the text on the clipboard.</details>`;
   h += `<div class="filters filters-b"><div class="seg" role="group" aria-label="Status">${[["a_valider", "To review"], ["valide", "Approved"], ["publie", "Published"], ["rejete", "Rejected"], ["all", "All"]].map(([v, l]) => `<button type="button" class="${f.dStatus === v ? "on" : ""}" data-f="dStatus" data-v="${v}" aria-pressed="${f.dStatus === v}">${l} (${n(v)})</button>`).join("")}</div>
-    <input type="search" id="dSearch" placeholder="Search a name, a text…" aria-label="Search drafts" value="${esc(f.dSearch)}" enterkeyhint="search" autocomplete="off">`;
+    <input type="search" id="dSearch" placeholder="Search drafts" aria-label="Search drafts" value="${esc(f.dSearch)}" enterkeyhint="search" autocomplete="off">`;
   for (const br of DRAFT_FILTERS.filter(x => x.asChips)) {
     const total = filteredDrafts(br.k).length;
     if (!total && !f[br.k]) continue;
     h += `<div class="chips-f" role="group" aria-label="${br.name}"><span class="lab">${br.name}</span>${[["", br.everyLabel, total], ...filterChoices(br).map(([v, c]) => ["=" + v, br.label(v), c])].map(([v, l, c]) => `<button type="button" class="pf${f[br.k] === v ? " on" : ""}" data-f="${br.k}" data-v="${esc(v)}" aria-pressed="${f[br.k] === v}">${esc(l)}<span>${c}</span></button>`).join("")}</div>`;
   }
-  h += `<div class="menus-f">${DRAFT_FILTERS.filter(x => !x.asChips).filter(br => f[br.k] || filterChoices(br).length > 1).map(br => `<button class="btn choice${f[br.k] ? " chosen" : ""}" aria-haspopup="menu" aria-expanded="false" type="button" data-brick="${br.k}" aria-label="${br.name}: ${esc(f[br.k] ? br.label(f[br.k].slice(1)) : br.everyLabel)}">${esc(f[br.k] ? br.label(f[br.k].slice(1)) : br.everyLabel)}</button>`).join("")}<button class="btn choice" aria-haspopup="menu" aria-expanded="false" type="button" data-brick="btri" aria-label="Sort: ${DRAFT_SORTS[f.dSort]}" ${list.length ? "" : "hidden"}>${DRAFT_SORTS[f.dSort]}</button><span class="n" role="status">${plur(list.length, "draft")}</span></div></div>`;
-  const activeFilters = DRAFT_FILTERS.filter(br => f[br.k]).map(br => `<button type="button" data-clear-b="${br.k}" aria-label="Remove filter ${br.name}: ${esc(br.label(f[br.k].slice(1)))}">${br.name}: ${esc(br.label(f[br.k].slice(1)))} ×</button>`);
-  if (f.dSearch.trim()) activeFilters.push(`<button type="button" data-clear-b="dSearch" aria-label="Clear the search">“${esc(f.dSearch.trim())}” ×</button>`);
+  h += `<div class="menus-f">${DRAFT_FILTERS.filter(x => !x.asChips).filter(br => f[br.k] || filterChoices(br).length > 1).map(br => `<button class="pick${f[br.k] ? " chosen" : ""}" aria-haspopup="menu" aria-expanded="false" type="button" data-brick="${br.k}" aria-label="${br.name}: ${esc(f[br.k] ? br.label(f[br.k].slice(1)) : br.everyLabel)}">${esc(f[br.k] ? br.label(f[br.k].slice(1)) : br.everyLabel)}${ic("chev")}</button>`).join("")}<button class="pick" aria-haspopup="menu" aria-expanded="false" type="button" data-brick="btri" aria-label="Sort: ${DRAFT_SORTS[f.dSort]}" ${list.length ? "" : "hidden"}>${DRAFT_SORTS[f.dSort]}${ic("chev")}</button><span class="n" role="status">${plur(list.length, "draft")}</span></div></div>`;
+  const activeFilters = DRAFT_FILTERS.filter(br => f[br.k]).map(br => `<button type="button" data-clear-b="${br.k}" aria-label="Remove filter ${br.name}: ${esc(br.label(f[br.k].slice(1)))}">${br.name}: ${esc(br.label(f[br.k].slice(1)))} ${ic("x", 12)}</button>`);
+  if (f.dSearch.trim()) activeFilters.push(`<button type="button" data-clear-b="dSearch" aria-label="Clear the search">“${esc(f.dSearch.trim())}” ${ic("x", 12)}</button>`);
   if (activeFilters.length) h += `<div class="active-filters">${activeFilters.join("")}<button type="button" data-clear-b="all">Clear all</button></div>`;
   if (!list.length) return h + `<div class="empty">${activeFilters.length ? `No drafts match these filters.<button type="button" class="btn" data-clear-b="all">Clear all filters</button>` : f.dStatus === "a_valider" ? "Nothing to review. Tasks that produce drafts put them here." : "No drafts in this list."}</div>`;
   const groups = new Map();
   for (const b of list) { const k = `${b.task}/${b.run}`; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(b); }
   for (const [k, bs] of groups) {
-    h += `<div class="group-b"><div class="head"><h3><a href="#run/${esc(k)}">${esc(bs[0].task_name || bs[0].task)}</a></h3><span class="muted">${esc(projectName(bs[0].project))} · ${dateText(bs[0].date)}</span></div><div class="drafts">${bs.map(draftCard).join("")}</div></div>`;
+    h += `<div class="group-b"><div class="head"><h3><a href="#run/${esc(k)}">${esc(bs[0].task_name || bs[0].task)}</a></h3><span class="muted">${esc(projectName(bs[0].project))}</span><span class="muted">${dateText(bs[0].date)}</span></div><div class="drafts">${bs.map(draftCard).join("")}</div></div>`;
   }
   return h;
 }
@@ -473,15 +494,15 @@ function draftMedia(b) {
   if (!b.media?.length) return "";
   const img = b.media.filter(isImage), vid = b.media.filter(f => /\.(mp4|webm)$/i.test(f)), pdf = b.media.filter(f => /\.pdf$/i.test(f));
   const names = [img.length ? pdf.length ? plur(img.length, "carousel slide") : plur(img.length, "image") : "", vid.length ? plur(vid.length, "video") : ""].filter(Boolean).join(", ");
-  return `<div class="media" data-media="${esc([b.task, b.run, b.id].join("/"))}"><div class="media-t"><span>Attached to the post: ${names || plur(pdf.length, "document")}</span>${pdf.map(f => `<a href="${esc(mediaUrl(b, f))}" target="_blank" rel="noopener">Open PDF ↗</a>`).join("")}</div>
+  return `<div class="media" data-media="${esc([b.task, b.run, b.id].join("/"))}"><div class="media-t"><span>Attached to the post: ${names || plur(pdf.length, "document")}</span>${pdf.map(f => `<a href="${esc(mediaUrl(b, f))}" target="_blank" rel="noopener">Open PDF ${ic("ext", 12)}</a>`).join("")}</div>
     ${vid.map(f => `<video controls playsinline preload="metadata" src="${esc(mediaUrl(b, f))}" aria-label="Video of the post"></video>`).join("")}
     ${img.length ? `<div class="strip">${img.map((f, i) => `<button type="button" data-view="${i}" aria-label="Enlarge ${pdf.length ? "slide" : "image"} ${i + 1} of ${img.length}"><img src="${esc(mediaUrl(b, f))}" alt="" loading="lazy"></button>`).join("")}</div>` : ""}</div>`;
 }
 function viewer(button) {
   const dlg = $("#dlg"), srcs = $$("img", button.closest(".strip")).map(i => i.src);
-  let i = +button.dataset.show;
+  let i = +button.dataset.view;
   S.returnFocus = button;
-  dlg.innerHTML = `<div class="dlg viewer"><div class="top"><h2 id="dlg-title" role="status"></h2><button class="btn ghost" data-close aria-label="Close">✕</button></div><img alt="">${srcs.length > 1 ? `<div class="foot"><button class="btn" type="button" data-step="-1">Previous</button><button class="btn" type="button" data-step="1">Next</button></div>` : ""}</div>`;
+  dlg.innerHTML = `<div class="dlg viewer"><div class="top"><h2 id="dlg-title" role="status"></h2><button class="btn ghost" data-close aria-label="Close">${ic("x")}</button></div><img alt="">${srcs.length > 1 ? `<div class="foot"><button class="btn" type="button" data-step="-1">Previous</button><button class="btn" type="button" data-step="1">Next</button></div>` : ""}</div>`;
   const goTo = n => { i = Math.max(0, Math.min(srcs.length - 1, n)); $("img", dlg).src = srcs[i]; const l = `${i + 1} of ${srcs.length}`; $("#dlg-title").textContent = l; $("img", dlg).alt = `Image ${l}`; $$("[data-step]", dlg).forEach(b => { b.disabled = i + +b.dataset.step < 0 || i + +b.dataset.step >= srcs.length; }); };
   $$("[data-step]", dlg).forEach(b => b.addEventListener("click", () => goTo(i + +b.dataset.step)));
   $(".viewer", dlg).addEventListener("keydown", e => { if (e.key === "ArrowLeft") goTo(i - 1); if (e.key === "ArrowRight") goTo(i + 1); });
@@ -490,26 +511,34 @@ function viewer(button) {
 function draftCard(b) {
   const key = `${b.task}/${b.run}/${b.id}`, text = S.edits[key] ?? b.text, frozen = b.status === "publie";
   const edited = text !== b.proposed;
-  return `<article class="draft ${esc(b.status)}" data-key="${esc(key)}"><div class="top"><b>${esc(draftTitle(b.title) || "Draft " + b.id)}</b>${b.kind ? `<span class="chip kind ${b.kind === "post" ? "" : /message/i.test(kindName(b.kind)) ? "n-msg" : /repl/i.test(kindName(b.kind)) ? "n-reply" : "n-comment"}">${esc((S.state.kinds || {})[b.kind] || b.kind)}</span>` : ""}${b.platform ? `<span class="chip">${esc(b.platform)}</span>` : ""}${pill(...(b.stopped ? ["idle", "Conversation stopped"] : DRAFT_PILLS[b.status] || DRAFT_PILLS.to_review))}${externalLink(b.link) ? `<a href="${esc(b.link)}" target="_blank" rel="noopener">Open ↗</a>` : ""}</div>
+  const more = [];
+  if (b.status === "a_valider") {
+    if (likeable(b)) more.push({value: "like_only", label: "Like only"});
+    if (b.ref) more.push({value: "stop", label: "Stop conversation"});
+    if (edited) more.push({value: "initial", label: "Restore proposed text"});
+  } else if (!frozen && edited) more.push({value: "initial", label: "Restore proposed text"});
+  const actions = b.status === "a_valider"
+    ? `<button class="btn" data-b="approve">${ic("check", 14)}${b.like ? "Approve reply + like" : "Approve"}</button><button class="btn bad" data-b="reject">Reject</button><button class="btn ghost" data-b="copy">${ic("copy", 14)}Copy</button>`
+    : frozen ? `<button class="btn ghost" data-b="copy">${ic("copy", 14)}Copy</button>`
+    : `${edited ? `<button class="btn" data-b="edit">Save text</button>` : ""}<button class="btn" data-b="restore">Back to review</button><button class="btn ghost" data-b="copy">${ic("copy", 14)}Copy</button>`;
+  const moreBtn = more.length ? `<button class="btn ghost" type="button" data-more="draft" data-like="${likeable(b) ? 1 : 0}" data-stop="${b.ref ? 1 : 0}" data-restore="${edited ? 1 : 0}" aria-haspopup="menu" aria-expanded="false" aria-label="More actions" title="More actions">${ic("more", 16)}</button>` : "";
+  return `<article class="draft ${esc(b.status)}" data-key="${esc(key)}"><div class="top"><b>${esc(draftTitle(b.title) || "Draft " + b.id)}</b>${b.kind ? `<span class="chip kind ${b.kind === "post" ? "" : /message/i.test(kindName(b.kind)) ? "n-msg" : /repl/i.test(kindName(b.kind)) ? "n-reply" : "n-comment"}">${esc((S.state.kinds || {})[b.kind] || b.kind)}</span>` : ""}${b.platform ? `<span class="chip">${esc(b.platform)}</span>` : ""}${pill(...(b.stopped ? ["idle", "Conversation stopped"] : DRAFT_PILLS[b.status] || DRAFT_PILLS.to_review))}${externalLink(b.link) ? `<a class="open" href="${esc(b.link)}" target="_blank" rel="noopener">Open ${ic("ext", 12)}</a>` : ""}</div>
     ${draftMedia(b)}${conversation(b, text, frozen, edited)}
-    <div class="foot">${b.status === "a_valider" ? `<button class="btn pri" data-b="approve">${b.like ? "Approve reply + like" : "Approve"}</button>${likeable(b) ? `<button class="btn" data-b="like_only" title="Likes it and sends no reply">Like only</button>` : ""}<button class="btn bad" data-b="reject">Reject</button>${b.ref ? `<button class="btn" data-b="stop" title="Rejects this draft and prepares nothing more for this comment thread or conversation">Stop conversation</button>` : ""}` : frozen ? "" : `<button class="btn" data-b="restore">Back to review</button>`}
-      ${!frozen && edited && b.status !== "a_valider" ? `<button class="btn" data-b="edit">Save text</button>` : ""}
-      <button class="btn ghost" data-b="copy">Copy</button>${edited && !frozen ? `<button class="btn ghost" data-b="initial">Restore proposed text</button>` : ""}
-      <span class="info${tooLong(text, b.limit) ? " over" : ""}" data-limit="${b.limit || ""}">${lengthNote(text, b.limit)}</span></div></article>`;
+    <div class="foot">${actions}${moreBtn}<span class="info${tooLong(text, b.limit) ? " over" : ""}" data-limit="${b.limit || ""}">${lengthNote(text, b.limit)}</span></div></article>`;
 }
 // ---- the exchange as bubbles: the draft's `fil` field ----
 const likeable = b => !!b.likeable && b.status !== "rejete";
-const HEART = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.5 8.2 3.4 4.5 7 4.5c2.1 0 3.6 1.2 5 3 1.4-1.8 2.9-3 5-3 3.6 0 5.5 3.7 4.3 6.8-1.8 4.6-9.3 9.2-9.3 9.2z"/></svg>';
+const HEART = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.5 8.2 3.4 4.5 7 4.5c2.1 0 3.6 1.2 5 3 1.4-1.8 2.9-3 5-3 3.6 0 5.5 3.7 4.3 6.8-1.8 4.6-9.3 9.2-9.3 9.2z"/></svg>';
 function heartButton(b) {
   if (!likeable(b) && !b.liked) return "";
   const on = !!(b.like || b.liked), done = b.liked || b.status === "publie" || (b.status === "valide" && b.no_reply);
   const title = b.liked ? "Liked" : on ? (done ? "Will be liked at the next send" : "Will be liked when approved: tap to cancel") : "Like this " + (/message/i.test(kindName(b.kind)) ? "message" : "comment");
-  return `<button type="button" class="heart${on ? " on" : ""}${b.liked ? " done" : ""}" ${done ? "disabled" : `data-b="${on ? "unlike" : "like"}"`} aria-pressed="${on}" aria-label="${esc(title)}" title="${esc(title)}">${HEART}<span>${b.liked ? "Liked" : on ? "Like" : "Like"}</span></button>`;
+  return `<button type="button" class="heart${on ? " on" : ""}${b.liked ? " done" : ""}" ${done ? "disabled" : `data-b="${on ? "unlike" : "like"}"`} aria-pressed="${on}" aria-label="${esc(title)}" title="${esc(title)}">${HEART}<span>${b.liked ? "Liked" : "Like"}</span></button>`;
 }
 function bulle(m, isLast, b) {
-  const heading = [m.from === "nous" ? "You" : m.author || "Them", m.date].filter(Boolean).join(" · ");
+  const who = m.from === "nous" ? "You" : m.author || "Them";
   const long = !isLast && m.text.length > 280;
-  return `<div class="bubble ${m.from === "nous" ? "us" : "them"}${isLast ? " target" : ""}"><div class="who">${esc(heading)}</div><div class="txt${long ? " folded" : ""}"${long ? ' role="button" tabindex="0" aria-expanded="false" title="Show the whole message"' : ""}><span class="c">${esc(m.text)}</span></div>${isLast && b ? heartButton(b) : ""}</div>`;
+  return `<div class="bubble ${m.from === "nous" ? "us" : "them"}${isLast ? " target" : ""}"><div class="who"><span>${esc(who)}</span>${m.date ? `<span>${esc(m.date)}</span>` : ""}</div><div class="txt${long ? " folded" : ""}"${long ? ' role="button" tabindex="0" aria-expanded="false" title="Show the whole message"' : ""}><span class="c">${esc(m.text)}</span></div>${isLast && b ? heartButton(b) : ""}</div>`;
 }
 // what the context says beyond the bubbles: the lines that only repeat a message of the thread are left out
 function draftDetails(b) {
@@ -538,9 +567,9 @@ function historyView() {
   const filter = j => (f.hStatus === "all" || (f.hStatus === "failures" ? ["echec", "delai", "interrompu"].includes(j.status) : j.status === f.hStatus)) && (!q || (j.name + " " + j.summary).toLowerCase().includes(q));
   const list = S.state.runs.filter(filter);
   let h = title("History", "", "", "", "Every run of a Routines task: duration, cost, result and log.");
-  h += `<div class="filters"><div class="seg" role="group">${[["all", "All"], ["ok", "Succeeded"], ["failures", "Failures"], ["en_cours", "Running"]].map(([v, l]) => `<button type="button" class="${f.hStatus === v ? "on" : ""}" data-f="hStatus" data-v="${v}" aria-pressed="${f.hStatus === v}">${l}</button>`).join("")}</div>
-    <input type="search" id="hSearch" placeholder="Search tasks or results…" value="${esc(f.hSearch)}" aria-label="Search the history" enterkeyhint="search" autocomplete="off"><span class="n" role="status" title="The latest 300 runs, plus every failure of the last 7 days">${f.hStatus === "all" && !q && list.length > 300 ? `latest 300 runs + ${plur(list.length - 300, "older failure")}` : plur(list.length, "run")}</span></div>`;
-  if (!list.length) return h + `<div class="empty">${S.state.runs.length ? "No runs match." : "No runs yet: run a task from the Schedule."}</div>`;
+  h += `<div class="filters"><div class="seg" role="group" aria-label="Status">${[["all", "All"], ["ok", "Succeeded"], ["failures", "Failures"], ["en_cours", "Running"]].map(([v, l]) => `<button type="button" class="${f.hStatus === v ? "on" : ""}" data-f="hStatus" data-v="${v}" aria-pressed="${f.hStatus === v}">${l}</button>`).join("")}</div>
+    <input type="search" id="hSearch" placeholder="Search tasks or results" value="${esc(f.hSearch)}" aria-label="Search the history" enterkeyhint="search" autocomplete="off"><span class="n" role="status" title="The latest 300 runs, plus every failure of the last 7 days">${f.hStatus === "all" && !q && list.length > 300 ? `latest 300 runs + ${plur(list.length - 300, "older failure")}` : plur(list.length, "run")}</span></div>`;
+  if (!list.length) return h + `<div class="empty">${S.state.runs.length ? `No runs match.<button class="btn" data-clear-h="1">Clear filters</button>` : "No runs yet. Run a task from the Schedule.<a class=\"btn\" href=\"#schedule\">Open Schedule</a>"}</div>`;
   h += `<div class="rows"><div class="row header-row l-run"><div>Task</div><div>Start</div><div>Duration</div><div>Cost</div><div>Status</div></div>${list.slice(0, f.hCount).map(runRow).join("")}</div>`;
   if (list.length > f.hCount) h += `<div style="text-align:center;margin-top:14px"><button class="btn" data-act="more">Show 50 more (${list.length - f.hCount} remaining)</button></div>`;
   return h;
@@ -551,21 +580,22 @@ async function taskView(id) {
   const [d, mo] = await Promise.all([api(`/api/task?id=${encodeURIComponent(id)}`), engines().catch(() => null)]);
   const t = d.sheet, view = S.state.tasks.find(x => x.id === id) || {};
   const state = d.problems.length ? pill("bad", "Task file rejected") : view.running ? pill("run", "Running") : d.paused ? pill("idle", "Paused") : !t.active ? pill("idle", t.waiting ? "Waiting" : "Inactive") : pill("ok", "Active");
-  let h = title(t.name, `${state} ${esc(t.description || "")}`,
-    `<button class="btn pri" data-act="run" data-id="${esc(id)}" ${unavailable(blockedReason({...view, problems: d.problems, waiting: t.waiting}))}>Run now</button>${t.active ? `<button class="btn" data-act="${d.paused ? "resume" : "pause"}" data-id="${esc(id)}">${d.paused ? "Resume" : "Pause"}</button>` : ""}`,
-    `<a href="#schedule">Schedule</a> › ${esc(t.name)}`);
-  if (d.problems.length) h += `<div class="alerts"><div class="alert severe"><div class="ic">×</div><div><b>This task file is not run by the schedule</b><div class="det">${esc(d.problems.join(" ; "))}</div></div></div></div>`;
-  if (t.waiting) h += `<div class="alerts" style="margin-top:10px"><div class="alert attention"><div class="ic">!</div><div><b>Waiting</b><div class="det">${esc(t.waiting)}</div></div></div></div>`;
+  const sub = `${state}${t.description ? `<span>${esc(t.description)}</span>` : ""}`;
+  let h = title(t.name, sub,
+    `<button class="btn pri" data-act="run" data-id="${esc(id)}" ${unavailable(blockedReason({...view, problems: d.problems, waiting: t.waiting}))}>${ic("play", 14)}Run now</button>${t.active ? `<button class="btn" data-act="${d.paused ? "resume" : "pause"}" data-id="${esc(id)}">${d.paused ? "Resume" : "Pause"}</button>` : ""}`,
+    `<a href="#schedule">Schedule</a>${ic("chevr", 12)}<span>${esc(t.name)}</span>`);
+  if (d.problems.length) h += `<div class="alerts"><div class="alert severe">${alertIcon("xcircle")}<div><b>This task file is not run by the schedule</b><div class="det">${esc(d.problems.join("; "))}</div></div></div></div>`;
+  if (t.waiting) h += `<div class="alerts" style="margin-top:10px"><div class="alert attention">${alertIcon("alert")}<div><b>Waiting</b><div class="det">${esc(t.waiting)}</div></div></div></div>`;
   const field = (l, v, s = "", cls = "") => `<div class="field ${cls}"><div class="l">${l}</div><div class="v">${v}${s ? `<small>${s}</small>` : ""}</div></div>`;
   h += `<section><div class="grid two">
     ${field("When", esc(view.when_text || t.when || "not scheduled"), esc(t.when || ""))}
     ${field("Next runs", d.next_runs.length && t.active && !d.paused ? d.next_runs.map(p => esc(dateText(p))).join("<br>") : esc(d.paused ? "paused" : !t.active ? "inactive" : "none planned"))}
-    ${field("Engine", esc(view.engine_text || engineLabel(mo, t.engine)), t.engine === "browsie" ? esc(`profile ${t.profile || "?"}${Array.isArray(t.sites) && t.sites.length ? " · " + t.sites.join(", ") : ""}`) : "")}
-    ${field("Project", esc(t.project || "none"), esc(t.dossier || ""))}
+    ${field("Engine", esc(view.engine_text || engineLabel(mo, t.engine)), t.engine === "browsie" ? esc(`profile ${t.profile || "?"}${Array.isArray(t.sites) && t.sites.length ? " / " + t.sites.join(", ") : ""}`) : "")}
+    ${field("Project", esc(t.project || t.group || "none"), esc(t.directory || t.dossier || ""))}
     ${field("Output", esc({resultat: "A result to read", brouillons: "Drafts to review"}[t.output] || t.output))}
-    ${field("Telegram", esc({echec: "Only on failure", toujours: "Every run", jamais: "Never"}[t.notify] || t.notify), "drafts to review are always reported")}
+    ${field("Telegram", esc({echec: "Only on failure", toujours: "Every run", jamais: "Never"}[t.notify] || t.notify), "Drafts to review are always reported")}
     ${field("Time limit", `${esc(t.time_limit)} min`)}
-    ${field("Task file", `<code title="edit it in the repository, then run \u201croutines apply\u201d">tasks/${esc(id)}.toml</code>`, "", "wide")}</div></section>`;
+    ${field("Task file", `<code title="edit it in the repository, then run routines apply">tasks/${esc(id)}.toml</code>`, "", "wide")}</div></section>`;
   if (t.instructions) h += `<section><div class="head"><h2>Instructions</h2></div><pre class="text">${esc(t.instructions)}</pre></section>`;
   if (t.command) h += `<section><div class="head"><h2>Command</h2></div><pre class="text">${esc(Array.isArray(t.command) ? t.command.join(" ") : t.command)}</pre></section>`;
   h += `<section><div class="head"><h2>Runs<span class="count-n">${d.runs.length}</span></h2></div>${d.runs.length ? `<div class="rows">${d.runs.map(runRow).join("")}</div>` : '<div class="empty">Never run.</div>'}</section>`;
@@ -575,12 +605,13 @@ async function taskView(id) {
 // ---- One run ----------------------------------------------------------------------------------------------------------
 async function runView(id, p) {
   const j = await api(`/api/run?task=${encodeURIComponent(id)}&run=${encodeURIComponent(p)}`);
-  let h = title(j.name, `${runStatus(j)} ${dateText(j.started)} · ${j.status === "en_cours" ? `for ${duration(Math.round(Date.now() / 1000 - j.started))}` : duration(j.duration)}${j.cost == null ? "" : ` · ${cost(j, true)}`}`,
+  const sub = `${runStatus(j)}<span>${esc(dateText(j.started))}</span><span>${j.status === "en_cours" ? `for ${duration(Math.round(Date.now() / 1000 - j.started))}` : esc(duration(j.duration))}</span>${j.cost == null ? "" : `<span>${cost(j, true)}</span>`}`;
+  let h = title(j.name, sub,
     `<button class="btn" data-act="run" data-id="${esc(id)}" ${unavailable(j.status === "en_cours" ? "Already running" : "")}>Run again</button><a class="btn ghost" href="#task/${esc(id)}">The task</a>`,
-    `<a href="#history">History</a> › <a href="#task/${esc(id)}">${esc(j.name)}</a> › ${esc(dateText(j.started))}`);
-  if (fixed(j)) h += `<div class="alerts"><div class="alert ok"><div class="ic">✓</div><div><b>${esc(fixedText(j))}</b><div class="det">This run ${esc((STATUSES[j.status] || [, j.status])[1].toLowerCase())}: ${esc(j.explanation || j.summary || "see the log")}</div></div><div class="cs"><a class="btn" href="#run/${esc(j.task)}/${esc(j.settled_by.run)}">View the run that worked</a></div></div></div>`;
-  else if (j.summary && j.status !== "ok") h += `<div class="alerts"><div class="alert ${j.status === "en_cours" || j.status === "limite" ? "info" : "severe"}"><div class="ic">${j.status === "en_cours" ? "…" : j.status === "limite" ? "i" : "×"}</div><div><b>${esc((STATUSES[j.status] || [, j.status])[1])}</b><div class="det">${esc(j.explanation || j.summary)}</div></div></div></div>`;
-  if (externalLink(j.link)) h += `<p><a href="${esc(j.link)}" target="_blank" rel="noopener">Open the task in Browsie ↗</a></p>`;
+    `<a href="#history">History</a>${ic("chevr", 12)}<a href="#task/${esc(id)}">${esc(j.name)}</a>${ic("chevr", 12)}<span>${esc(dateText(j.started))}</span>`);
+  if (fixed(j)) h += `<div class="alerts"><div class="alert ok">${alertIcon("checkcircle")}<div><b>${esc(fixedText(j))}</b><div class="det">This run ${esc((STATUSES[j.status] || [, j.status])[1].toLowerCase())}: ${esc(j.explanation || j.summary || "see the log")}</div></div><div class="cs"><a class="btn" href="#run/${esc(j.task)}/${esc(j.settled_by.run)}">View the run that worked</a></div></div></div>`;
+  else if (j.summary && j.status !== "ok") h += `<div class="alerts"><div class="alert ${j.status === "en_cours" || j.status === "limite" ? "info" : "severe"}">${alertIcon(j.status === "en_cours" ? "info" : j.status === "limite" ? "info" : "xcircle")}<div><b>${esc((STATUSES[j.status] || [, j.status])[1])}</b><div class="det">${esc(j.explanation || j.summary)}</div></div></div></div>`;
+  if (externalLink(j.link)) h += `<p><a href="${esc(j.link)}" target="_blank" rel="noopener">Open the task in Browsie ${ic("ext", 12)}</a></p>`;
   h += `<section><div class="head"><h2>Result</h2></div>${j.result ? `<div class="md">${md(j.result)}</div>` : `<div class="empty">${j.status === "en_cours" ? "No result yet." : "No result written."}</div>`}</section>`;
   if (j.drafts?.length) h += `<section><div class="head"><h2>Drafts<span class="count-n">${j.drafts.length}</span></h2></div><div class="drafts">${j.drafts.map(b => draftCard({...b, task: id, run: p, task_name: j.name})).join("")}</div></section>`;
   h += `<section><details class="fold" ${j.status !== "ok" ? "open" : ""}><summary>Run log${j.log_cut ? " (last part only)" : ""}</summary><pre class="text">${esc(j.log || "empty")}</pre></details></section>`;
@@ -592,17 +623,12 @@ async function repairsView() {
   const data = await api("/api/repairs");
   const list = data.repairs || [];
   let h = title("Repairs", "", "", "", "Headless alert repair runs (no tmux terminal); summaries are sent on Telegram.");
-  if (!list.length) return h + `<section><p class="muted">No headless repair logs yet.</p></section>`;
+  if (!list.length) return h + `<section><div class="empty-inline">No headless repair logs yet</div></section>`;
   h += `<section><div class="rows">${list.map(r => {
-    const dt = new Date((r.mtime || 0) * 1000).toLocaleString("en-GB", {dateStyle: "short", timeStyle: "short"});
-    return `<div class="card" style="padding:14px 16px;margin-bottom:10px">
-      <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px">
-        <div style="display:flex;align-items:center;gap:8px">${pill(r.running ? "run" : "ok", r.running ? "Running" : "Done")}<strong>${esc(r.id)}</strong></div>
-        <span class="muted">${esc(dt)} · ${Math.max(1, Math.round((r.size || 0) / 1024))} KB</span>
-      </div>
-      <div class="muted" style="margin-top:6px">${esc(r.title || "")}</div>
-      <details style="margin-top:8px"><summary>Log output</summary><pre style="white-space:pre-wrap;font-size:12px;margin-top:8px;max-height:360px;overflow:auto">${esc(r.tail || "")}</pre></details>
-    </div>`;
+    const dt = new Date((r.mtime || 0) * 1000).toLocaleString("en-GB", {day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit"});
+    return `<div class="repair"><div class="rhead">${pill(r.running ? "run" : "ok", r.running ? "Running" : "Done")}<b>${esc(r.id)}</b><span class="rmeta"><span>${esc(dt)}</span><span>${Math.max(1, Math.round((r.size || 0) / 1024))} KB</span></span></div>
+      <div class="rtitle">${esc(r.title || "")}</div>
+      <details><summary>Log output</summary><pre>${esc(r.tail || "")}</pre></details></div>`;
   }).join("")}</div></section>`;
   return h;
 }
@@ -612,12 +638,12 @@ async function settings() {
   const mo = await engines(), r = mo.settings;
   let h = title("Settings", "", "", "", "The AI engines used by the routines, from your configuration.");
   h += `<section><div class="grid">
-    <div class="field" title="A short answer, no tools."><div class="l">Read \u201cNew task\u201d sentences with</div><button class="btn choice" aria-haspopup="menu" aria-expanded="false" data-menu="reading_engine">${esc(engineLabel(mo, r.reading_engine))}</button></div>
-    <div class="field" title="Can be changed task by task."><div class="l">Engine for new tasks (when the sentence names none)</div><button class="btn choice" aria-haspopup="menu" aria-expanded="false" data-menu="default_engine">${esc(engineLabel(mo, r.default_engine) || "Not set")}</button></div>
-    <div class="field" title="Failures and drafts to review; \u201cevery run\u201d is set per task."><div class="l">Notifications</div><div class="v">${S.state.telegram ? "Telegram" : "Not connected"}</div></div>
-    <div class="field"><div class="l">Local models</div><div class="v">${mo.engines.filter(m => m.family === "local").map(m => `<span title="${esc(m.label)}">${esc(m.label.replace(/ \(local\)$/, "").split(/[(,:]/)[0].trim())}</span> <span class="muted">(${m.loaded ? "loaded" : "loaded on demand"})</span>`).join("<br>") || "llama-swap is not responding"}<small>${esc(r.local_url)}</small></div></div></div></section>`;
+    <div class="field" title="A short answer, no tools."><div class="l">Read new-task sentences with</div><button class="pick block" aria-haspopup="menu" aria-expanded="false" data-menu="reading_engine">${esc(engineLabel(mo, r.reading_engine))}${ic("chev")}</button></div>
+    <div class="field" title="Can be changed task by task."><div class="l">Engine for new tasks</div><button class="pick block" aria-haspopup="menu" aria-expanded="false" data-menu="default_engine">${esc(engineLabel(mo, r.default_engine) || "Not set")}${ic("chev")}</button></div>
+    <div class="field" title="Failures and drafts to review; every run is set per task."><div class="l">Notifications</div><div class="v">${S.state.telegram ? "Telegram" : "Not connected"}</div><small>Failures and drafts to review</small></div>
+    <div class="field"><div class="l">Local models</div><div class="v">${mo.engines.filter(m => m.family === "local").map(m => `<div class="model-row" title="${esc(m.label)}"><span>${esc(m.label.replace(/ \(local\)$/, "").split(/[(,:]/)[0].trim())}</span><small>${m.loaded ? "loaded" : "loaded on demand"}</small></div>`).join("") || "llama-swap is not responding"}<span class="url">${esc(r.local_url)}</span></div></div></div></section>`;
   const links = S.state.links || [];
-  if (links.length) h += `<section class="outside-hub"><div class="head"><h2>Other tools</h2></div><div class="rows">${links.map(l => `<a class="row l-tool" href="${esc(l.url)}" target="_blank" rel="noopener"><div class="name">${esc(l.name)}</div><div class="cell">${esc(l.detail || "")}</div><div></div><div></div><div>↗</div></a>`).join("")}</div></section>`;
+  if (links.length) h += `<section class="outside-hub"><div class="head"><h2>Other tools</h2></div><div class="rows">${links.map(l => `<a class="row l-tool" href="${esc(l.url)}" target="_blank" rel="noopener"><div class="name">${esc(l.name)}</div><div class="cell">${esc(l.detail || "")}</div>${ic("ext", 14)}</a>`).join("")}</div></section>`;
   return h;
 }
 
@@ -625,10 +651,10 @@ async function settings() {
 async function newTask(firstSentence = "") {
   const dlg = $("#dlg"), mo = await engines().catch(() => null);
   S.returnFocus = document.activeElement;
-  dlg.innerHTML = `<form class="dlg" method="dialog" id="f-sentence"><div class="top"><h2 id="dlg-title">New task</h2><button class="btn ghost" type="button" data-close aria-label="Close">✕</button></div>
+  dlg.innerHTML = `<form class="dlg" method="dialog" id="f-sentence"><div class="top"><h2 id="dlg-title">New task</h2><button class="btn ghost" type="button" data-close aria-label="Close">${ic("x")}</button></div>
     <label class="f"><span>Describe the task in one sentence</span><textarea id="sentence" rows="4" maxlength="4000" aria-describedby="sentence-err" placeholder="E.g. every Monday at 10:30, summarise the channel stats collected in the morning and notify me on Telegram">${esc(firstSentence)}</textarea></label>
     <div class="error" id="sentence-err" role="alert"></div>
-    <div class="help">Read by ${esc(mo ? engineLabel(mo, mo.settings.reading_engine) : "the engine chosen in Settings")}: nothing is created until you click \u201cCreate\u201d.</div>
+    <div class="help">Read by ${esc(mo ? engineLabel(mo, mo.settings.reading_engine) : "the engine chosen in Settings")}. Nothing is created until you click Continue.</div>
     <div class="foot"><button class="btn ghost" type="button" data-main>Fill in manually</button><button class="btn" type="button" data-close>Cancel</button><button class="btn pri" type="submit" id="understand">Continue</button></div></form>`;
   dlg.showModal();
   $("#sentence").focus();
@@ -636,7 +662,7 @@ async function newTask(firstSentence = "") {
     e.preventDefault();
     const sentenceText = $("#sentence").value.trim(), b = $("#understand"), err = $("#sentence-err");
     if (!sentenceText) { err.textContent = "Describe the task first."; $("#sentence").setAttribute("aria-invalid", "true"); return; }
-    b.disabled = true; b.innerHTML = '<span class="spinner"></span> Reading…'; err.textContent = "";
+    b.disabled = true; b.innerHTML = '<span class="spinner"></span> Reading'; err.textContent = "";
     try { const r = await api("/api/sentence", {sentence: sentenceText}); sheetForm(r.sheet, r.warnings, sentenceText, r); }
     catch (x) { err.textContent = x.message; b.disabled = false; b.textContent = "Continue"; }
   });
@@ -651,19 +677,19 @@ async function sheetForm(sheet, warnings, sentenceText, readInfo) {
   const seg = (key, opts) => `<div class="seg" role="group">${opts.map(([v, l]) => `<button type="button" class="${F[key] === v ? "on" : ""}" data-seg="${key}" data-v="${v}" aria-pressed="${F[key] === v}">${l}</button>`).join("")}</div>`;
   const render = () => {
     const agents = F.engine === "browsie";
-    dlg.innerHTML = `<form class="dlg" method="dialog" id="f-sheet"><div class="top"><h2 id="dlg-title">Check the task</h2><button class="btn ghost" type="button" data-close aria-label="Close">✕</button></div>
+    dlg.innerHTML = `<form class="dlg" method="dialog" id="f-sheet"><div class="top"><h2 id="dlg-title">Check the task</h2><button class="btn ghost" type="button" data-close aria-label="Close">${ic("x")}</button></div>
       ${readInfo ? `<div class="help">Read by ${esc(readInfo.read_by)} in ${(readInfo.ms / 1000).toFixed(1)} s. Fix anything that looks wrong.</div>` : ""}
       ${warnings.length ? `<div class="warnings">${warnings.map(a => `<div>${esc(a)}</div>`).join("")}</div>` : ""}
       <div class="form">
         <label class="f"><span>Name</span><input type="text" id="c-name" value="${esc(F.name)}" maxlength="80" required autocomplete="off"></label>
         <label class="f"><span>When</span><input type="text" id="c-when" value="${esc(F.when)}" placeholder="Mon *-*-* 10:30 (Monday 10:30)" aria-describedby="c-when-txt" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><small class="help" id="c-when-txt" role="status"></small></label>
-        <div class="f"><span class="muted" style="font-size:13px;font-weight:500">Engine</span><button class="btn choice" aria-haspopup="menu" aria-expanded="false" type="button" data-menu="f-engine">${esc(engineLabel(mo, F.engine))}</button></div>
-        <div class="f"><span class="muted" style="font-size:13px;font-weight:500">Project</span><button class="btn choice" aria-haspopup="menu" aria-expanded="false" type="button" data-menu="f-project">${esc(F.project || "None")}</button></div>
-        ${agents ? `<div class="f"><span class="muted" style="font-size:13px;font-weight:500">Browsie profile</span><button class="btn choice" aria-haspopup="menu" aria-expanded="false" type="button" data-menu="f-profile">${esc(F.profile || "Choose a profile")}</button></div>
+        <div class="f"><span>Engine</span><button class="pick block" aria-haspopup="menu" aria-expanded="false" type="button" data-menu="f-engine">${esc(engineLabel(mo, F.engine))}${ic("chev")}</button></div>
+        <div class="f"><span>Project</span><button class="pick block" aria-haspopup="menu" aria-expanded="false" type="button" data-menu="f-project">${esc(F.project || "None")}${ic("chev")}</button></div>
+        ${agents ? `<div class="f"><span>Browsie profile</span><button class="pick block" aria-haspopup="menu" aria-expanded="false" type="button" data-menu="f-profile">${esc(F.profile || "Choose a profile")}${ic("chev")}</button></div>
           <label class="f"><span>Allowed sites (optional)</span><input type="text" id="c-sites" value="${esc((F.sites || []).join(", "))}" placeholder="tiktok.com, youtube.com" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label>` : ""}
         <label class="f wide"><span>Instructions</span><textarea id="c-instructions" rows="5">${esc(F.instructions)}</textarea></label>
-        <div class="f wide"><span class="muted" style="font-size:13px;font-weight:500">What the task produces</span>${seg("output", [["resultat", "A result to read"], ["brouillons", "Drafts to review"]])}</div>
-        <div class="f wide"><span class="muted" style="font-size:13px;font-weight:500">Notify me on Telegram</span>${seg("notify", [["echec", "On failure"], ["toujours", "Every run"], ["jamais", "Never"]])}</div>
+        <div class="f wide"><span>What the task produces</span>${seg("output", [["resultat", "A result to read"], ["brouillons", "Drafts to review"]])}</div>
+        <div class="f wide"><span>Notify me on Telegram</span>${seg("notify", [["echec", "On failure"], ["toujours", "Every run"], ["jamais", "Never"]])}</div>
         <label class="f"><span>Time limit (minutes)</span><input type="number" id="c-limit" min="1" max="600" inputmode="numeric" value="${esc(F.time_limit || 30)}"></label>
       </div>
       <div class="error" id="sheet-err" role="alert"></div>
@@ -671,7 +697,7 @@ async function sheetForm(sheet, warnings, sentenceText, readInfo) {
     const q = $("#c-when"), txt = $("#c-when-txt");
     const readWhen = async () => {
       if (!q.value.trim()) { txt.textContent = "E.g. Mon *-*-* 10:30 (Monday 10:30), *-*-* 08:00 (every day at 08:00)"; return; }
-      try { const r = await api(`/api/when?q=${encodeURIComponent(q.value)}`); txt.textContent = `${r.text} · next: ${r.next_runs.map(p => dateText(p)).join(", ")}`; q.removeAttribute("aria-invalid"); }
+      try { const r = await api(`/api/when?q=${encodeURIComponent(q.value)}`); txt.textContent = `${r.text}. Next: ${r.next_runs.map(p => dateText(p)).join(", ")}`; q.removeAttribute("aria-invalid"); }
       catch (e) { txt.textContent = e.message; q.setAttribute("aria-invalid", "true"); }
     };
     q.addEventListener("input", () => { clearTimeout(readWhen.t); readWhen.t = setTimeout(readWhen, 350); });
@@ -688,12 +714,12 @@ async function sheetForm(sheet, warnings, sentenceText, readInfo) {
     $("#f-sheet").addEventListener("submit", async e => {
       e.preventDefault(); keep();
       const b = $("#create"), err = $("#sheet-err");
-      b.disabled = true; b.innerHTML = '<span class="spinner"></span> Creating…'; err.textContent = "";
+      b.disabled = true; b.innerHTML = '<span class="spinner"></span> Creating'; err.textContent = "";
       const payload = {name: F.name, when: F.when, engine: F.engine, instructions: F.instructions, project: F.project || "", output: F.output, notify: F.notify, time_limit: F.time_limit};
       if (F.engine === "browsie") { payload.profile = F.profile || ""; payload.sites = F.sites || []; }
       try {
         const r = await api("/api/create", {sheet: payload});
-        dlg.close(); toast(`Task \u201c${F.name}\u201d created and scheduled`);
+        dlg.close(); toast(`Task “${F.name}” created and scheduled`);
         await load(true); location.hash = `#task/${r.id}`; router();
       } catch (x) { err.textContent = x.message; b.disabled = false; b.textContent = "Create"; }
     });
@@ -704,10 +730,21 @@ async function sheetForm(sheet, warnings, sentenceText, readInfo) {
 
 // ---- actions -----------------------------------------------------------------------------------------------------------
 function wire(view) {
-  $$("[data-href]", view).forEach(el => el.addEventListener("click", e => { if (!e.target.closest("button,a")) location.hash = el.dataset.href; }));
+  $$("[data-href]", view).forEach(el => {
+    el.addEventListener("click", e => { if (!e.target.closest("button,a")) location.hash = el.dataset.href; });
+    el.addEventListener("keydown", e => { if (e.target === el && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); location.hash = el.dataset.href; } });
+  });
   $$("[data-f]", view).forEach(b => b.addEventListener("click", () => { S.f[b.dataset.f] = b.dataset.v; Promise.resolve(router()).then(() => $$("[data-f]").find(x => x.dataset.f === b.dataset.f && x.dataset.v === b.dataset.v)?.focus()); }));
-  $$(".bubble .txt.replie", view).forEach(t => { const toggleOpen = () => { t.classList.toggle("opened"); t.setAttribute("aria-expanded", t.classList.contains("opened")); };
-    t.addEventListener("click", toggleOpen); t.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleOpen(); } }); });
+  $$(".bubble .txt.folded", view).forEach(t => {
+    const toggleOpen = () => {
+      t.classList.toggle("opened");
+      const open = t.classList.contains("opened");
+      t.setAttribute("aria-expanded", String(open));
+      t.title = open ? "Show less" : "Show the whole message";
+    };
+    t.addEventListener("click", toggleOpen);
+    t.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleOpen(); } });
+  });
   $$("[data-clear-b]", view).forEach(b => b.addEventListener("click", () => {
     const k = b.dataset.clearB;
     for (const c of k === "all" ? ["dSearch", ...DRAFT_FILTERS.map(br => br.k)] : [k]) S.f[c] = "";
@@ -724,6 +761,7 @@ function wire(view) {
     if (k === "all") Object.assign(S.f, {src: "all", state: "all", ai: "all", q: ""}); else S.f[k] = k === "q" ? "" : "all";
     router();
   }));
+  $$("[data-clear-h]", view).forEach(b => b.addEventListener("click", () => { S.f.hStatus = "all"; S.f.hSearch = ""; router(); }));
   for (const [id, key] of [["q", "q"], ["hSearch", "hSearch"], ["dSearch", "dSearch"]]) {
     const c = $("#" + id, view);
     if (c) c.addEventListener("input", () => { clearTimeout(c.t); c.t = setTimeout(() => { S.f[key] = c.value; const pos = c.selectionStart; router().then(() => { const n = $("#" + id); n?.focus(); n?.setSelectionRange(pos, pos); }); }, 200); });
@@ -733,6 +771,13 @@ function wire(view) {
     menu(b, engineItems(mo, false), async v => {
       try { await api("/api/settings", {[k]: v}); S.engines = null; toast("Setting saved"); router(); } catch (e) { toast(e.message, true); }
     }, {value: mo.settings[k]});
+  }));
+  $$("[data-more=draft]", view).forEach(b => b.addEventListener("click", () => {
+    const items = [];
+    if (b.dataset.like === "1") items.push({value: "like_only", label: "Like only"});
+    if (b.dataset.stop === "1") items.push({value: "stop", label: "Stop conversation"});
+    if (b.dataset.restore === "1") items.push({value: "initial", label: "Restore proposed text"});
+    menu(b, items, v => draftAction(b, v));
   }));
   $$("textarea[data-text]", view).forEach(t => {
     const auto = () => { t.style.height = "auto"; t.style.height = Math.min(420, t.scrollHeight + 2) + "px"; };
@@ -754,7 +799,7 @@ document.addEventListener("click", async e => {
   if (act === "more") { S.f.hCount += 50; return router(); }
   if (act === "log") {
     const dlg = $("#dlg"); S.returnFocus = b;
-    dlg.innerHTML = `<div class="dlg"><div class="top"><h2 id="dlg-title">${esc(b.dataset.name)}</h2><button class="btn ghost" data-close aria-label="Close">✕</button></div><div class="help">${esc(b.dataset.unit)} · last 300 lines${b.dataset.command ? `<br>Command: <code>${esc(b.dataset.command)}</code>` : ""}</div><pre class="text">Loading…</pre></div>`;
+    dlg.innerHTML = `<div class="dlg"><div class="top"><h2 id="dlg-title">${esc(b.dataset.name)}</h2><button class="btn ghost" data-close aria-label="Close">${ic("x")}</button></div><div class="help">${esc(b.dataset.unit)}, last 300 lines${b.dataset.command ? `<br>Command: <code>${esc(b.dataset.command)}</code>` : ""}</div><pre class="text">Loading</pre></div>`;
     dlg.showModal();
     try { $("pre", dlg).textContent = (await api(`/api/log?unit=${encodeURIComponent(b.dataset.unit)}`)).log; } catch (x) { $("pre", dlg).textContent = x.message; }
     return;
@@ -764,7 +809,7 @@ document.addEventListener("click", async e => {
     const name = b.getAttribute("aria-label");
     b.dataset.label = b.innerHTML; b.dataset.confirm = "1"; b.dataset.since = Date.now(); b.classList.add("confirm"); b.textContent = "Confirm";
     if (name) { b.dataset.name = name; b.setAttribute("aria-label", name.replace(/^Run/, "Confirm running")); }
-    toast("Tap \u201cConfirm\u201d to run the task");
+    toast("Tap Confirm to run the task");
     b.t = setTimeout(() => { cancelConfirm(b); b.innerHTML = b.dataset.label || b.innerHTML; delete b.dataset.label; }, 4000);
     return;
   }
@@ -805,8 +850,8 @@ function cancelConfirm(b) {
   delete b.dataset.confirm; delete b.dataset.since; b.classList.remove("confirm");
   if (b.dataset.name) { b.setAttribute("aria-label", b.dataset.name); delete b.dataset.name; }
 }
-async function draftAction(b) {
-  const card = b.closest("[data-key]"), [task, run, id] = card.dataset.key.split("/"), t = $("textarea", card), action = b.dataset.b;
+async function draftAction(b, action = b.dataset.b) {
+  const card = b.closest("[data-key]"), [task, run, id] = card.dataset.key.split("/"), t = $("textarea", card);
   if (action === "copy") { try { await navigator.clipboard.writeText(t.value); toast("Copied"); } catch { t.select(); toast("Text selected: copy it with Ctrl+C or your phone's menu"); } return; }
   if (action === "initial") {
     const br = S.state.drafts.find(x => `${x.task}/${x.run}/${x.id}` === card.dataset.key);
@@ -824,7 +869,7 @@ async function draftAction(b) {
     delete S.edits[card.dataset.key];
     const title = $(".top b", card)?.textContent || "Draft";
     const undoIt = ["approve", "like_only", "reject", "stop"].includes(action) ? async () => {
-      try { await api("/api/draft", {task, run, id, action: "restore"}); toast(`\u201c${title}\u201d back to review`); await load(); router(); }
+      try { await api("/api/draft", {task, run, id, action: "restore"}); toast(`“${title}” back to review`); await load(); router(); }
       catch (x) { toast(x.message, true); }
     } : null;
     toast(`${{approve: "Approved", like_only: "Approved as a like only", reject: "Rejected", stop: "Conversation stopped, nothing more will be prepared for it", restore: "Back to review", edit: "Text saved"}[action]}: ${title}`, false, undoIt);

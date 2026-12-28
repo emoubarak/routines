@@ -30,7 +30,7 @@ WEB = Path(__file__).resolve().parent.parent / "web"
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
          ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
          ".webp": "image/webp", ".gif": "image/gif", ".mp4": "video/mp4", ".webm": "video/webm", ".pdf": "application/pdf", ".webmanifest": "application/manifest+json"}
-STATIC = {"/": "index.html", "/app.js": "app.js", "/theme.js": "theme.js", "/style.css": "style.css", "/apple-ui.css": "apple-ui.css",
+STATIC = {"/": "index.html", "/app.js": "app.js", "/theme.js": "theme.js", "/style.css": "style.css",
             "/sw.js": "sw.js", "/manifest.webmanifest": "manifest.webmanifest", "/favicon.svg": "favicon.svg",
             "/fonts/Inter.woff2": "fonts/Inter.woff2", "/vendor/marked.min.js": "vendor/marked.min.js"}
 STATIC.update({f"/icons/{n}": f"icons/{n}" for n in ("icon-192.png", "icon-512.png", "maskable-192.png",
