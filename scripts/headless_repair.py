@@ -87,13 +87,15 @@ def run_worker(job_id, folder, prompt, title):
                     cmd += ["--effort", effort]
                 used = f"agy:{model or 'default'}"
             try:
-                r = subprocess.run(cmd, cwd=folder, capture_output=True, text=True, timeout=1800, env=env,
+                r = subprocess.run(cmd, cwd=folder, capture_output=True, text=True, timeout=3600, env=env,
                                    stdin=subprocess.DEVNULL)
             except (OSError, subprocess.SubprocessError) as ex:
-                log_path.write_text(f"[{used}] error: {ex}\n")
+                with log_path.open("a") as fh:
+                    fh.write(f"[{used}] error: {ex}\n")
                 continue
             combined = (r.stdout + "\n" + r.stderr).strip()
-            log_path.write_text(f"# {title}\n# model: {used} (exit {r.returncode})\n\n{combined}\n")
+            with log_path.open("a") as fh:
+                fh.write(f"# model: {used} (exit {r.returncode})\n\n{combined}\n")
             if r.returncode == 0 and combined:
                 # Keep only the final text message (never concatenate intermediate thinking steps)
                 texts = []
