@@ -71,7 +71,7 @@ Then the sending side reads `drafts list --state approved` and marks each one wi
 `drafts publish <task> <run> <n> --url <address>`.
 
 For your own tasks, write sheets, set `active = true` and run `./routines apply`. It writes and removes only the units
-it generated; `./routines apply --dry-run` prints the difference first. `./routines --help` lists every verb.
+it generated, and starts an enabled timer that is inactive. `./routines apply --dry-run` prints the difference first. `./routines --help` lists every verb.
 
 ### Task sheet
 
