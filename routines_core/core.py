@@ -601,15 +601,19 @@ def _apply(dry_run: bool = False) -> list[str]:
         _systemctl("daemon-reload")
     for ident in wanted:
         timer = f"{PREFIX}{ident}.timer"
-        is_active = _systemctl("is-enabled", timer).stdout.strip() == "enabled"
-        if ident in pauses and is_active:
+        enabled = _systemctl("is-enabled", timer).stdout.strip() == "enabled"
+        running = _systemctl("is-active", timer).stdout.strip() == "active"
+        if ident in pauses and enabled:
             _systemctl("disable", "--now", timer)
             done.append(f"paused {timer}")
-        elif ident not in pauses and not is_active:
+        elif ident not in pauses and not enabled:
             # without this cleanup, Persistent=true would at once start the run missed during the pause
             _systemctl("clean", "--what=state", timer)
             r = _systemctl("enable", "--now", timer)
             done.append(f"enabled {timer}" if r.returncode == 0 else f"error: systemd refuses {timer}: {r.stderr.strip()[-200:]}")
+        elif ident not in pauses and not running:
+            r = _systemctl("start", timer)
+            done.append(f"started {timer}" if r.returncode == 0 else f"error: systemd refuses {timer}: {r.stderr.strip()[-200:]}")
         elif ident not in pauses and change:
             _systemctl("restart", timer)   # pick up the new time
     return done
@@ -627,8 +631,13 @@ def _preview(wanted: dict, pauses: dict) -> list[str]:
                                                         f"a/{p.name}", f"b/{p.name}")).rstrip())
         timer = f"{PREFIX}{ident}.timer"
         enabled = _systemctl("is-enabled", timer).stdout.strip() == "enabled"
-        if (ident in pauses) == enabled:
-            out.append(f"would {'pause' if enabled else 'enable'} {timer}")
+        running = _systemctl("is-active", timer).stdout.strip() == "active"
+        if ident in pauses and enabled:
+            out.append(f"would pause {timer}")
+        elif ident not in pauses and not enabled:
+            out.append(f"would enable {timer}")
+        elif ident not in pauses and not running:
+            out.append(f"would start {timer}")
     for p in sorted(UNITS_DIR.glob(f"{PREFIX}*")):
         ident = p.name[len(PREFIX):].rsplit(".", 1)[0]
         if p.suffix in (".service", ".timer") and ident not in wanted and any(m in p.read_text() for m in MARKERS):
