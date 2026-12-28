@@ -30,7 +30,7 @@ def set_up() -> Path:
         f.chmod(0o755)
     os.environ["ROUTINES_SYSTEMCTL"] = str(systemctl)
     os.environ["ROUTINES_SYSTEMD_RUN"] = str(run)
-    os.environ["ROUTINES_BROWSER_AGENTS"] = str(TMP / "no-agents")
+    os.environ["ROUTINES_BROWSIE"] = str(TMP / "no-agents")
     os.environ["ROUTINES_PROJECTS"] = str(TMP / "projects")
     os.environ["ROUTINES_TELEGRAM_ENV"] = str(TMP / "no-telegram.env")
     os.environ["ROUTINES_LOCAL_URL"] = "http://127.0.0.1:9"

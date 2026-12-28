@@ -47,13 +47,13 @@ ALIASES = config.pairs("ROUTINES_ENGINE_ALIASES")
 LIKE_KINDS = set(config.items_list("ROUTINES_LIKE_KINDS"))
 ADDRESS = os.environ.get("ROUTINES_ADDRESS", "http://127.0.0.1:8410")
 PROJECTS = Path(os.environ.get("ROUTINES_PROJECTS") or Path.home() / "repos")
-AGENTS = Path(os.environ.get("ROUTINES_BROWSER_AGENTS") or PROJECTS / "browser-agents")
-AGENTS_URL = os.environ.get("ROUTINES_BROWSER_AGENTS_URL", "http://127.0.0.1:8444")
+AGENTS = Path(os.environ.get("ROUTINES_BROWSIE") or PROJECTS / "browsie")
+AGENTS_URL = os.environ.get("ROUTINES_BROWSIE_URL", "http://127.0.0.1:8444")
 TELEGRAM_ENV = Path(os.environ.get("ROUTINES_TELEGRAM_ENV") or config.home() / "telegram.env")
 SYSTEMCTL = os.environ.get("ROUTINES_SYSTEMCTL", "systemctl")
 SYSTEMD_RUN = os.environ.get("ROUTINES_SYSTEMD_RUN", "systemd-run")
 ID_RX = re.compile(r"^[a-z0-9][a-z0-9-]{1,48}$")
-ENGINES_NO_AI = {"script": "Script (no AI)", "browser-agents": "browser-agents (logged-in browser)"}
+ENGINES_NO_AI = {"script": "Script (no AI)", "browsie": "Browsie (logged-in browser)"}
 OUTPUTS = {"resultat": "A result to read", "brouillons": "Drafts to review before publishing"}
 NOTIFY = {"echec": "Only on failure", "toujours": "Every run", "jamais": "Never"}
 DAYS = {"Mon": "Monday", "Tue": "Tuesday", "Wed": "Wednesday", "Thu": "Thursday", "Fri": "Friday", "Sat": "Saturday", "Sun": "Sunday"}
@@ -152,15 +152,15 @@ def check_sheet(t: dict) -> list[str]:
         problems.append("file name: lowercase letters, digits and hyphens only")
     m = t.get("engine", "")
     if not m:
-        problems.append("\u201cengine\u201d missing: script, browser-agents or an engine of the config")
+        problems.append("\u201cengine\u201d missing: script, browsie or an engine of the config")
     elif m == "script":
         if not isinstance(t.get("command"), list) or not t["command"]:
             problems.append("script engine: \u201ccommand\u201d must be a list, e.g. [\"python3\", \"-I\", \"releve.py\"]")
-    elif m == "browser-agents":
+    elif m == "browsie":
         if not t.get("profile"):
-            problems.append("browser-agents engine: \u201cprofile\u201d missing (a browser-agents profile)")
+            problems.append("browsie engine: \u201cprofile\u201d missing (a Browsie profile)")
         if not t.get("instructions"):
-            problems.append("browser-agents engine: \u201cinstructions\u201d missing")
+            problems.append("browsie engine: \u201cinstructions\u201d missing")
     else:
         # a sheet switched off that says what it waits for (the shipped examples) is not broken for lacking its engine
         if engines.unknown_engine(m) and not (t.get("waiting") and not t.get("active", True)):
@@ -1518,7 +1518,7 @@ def _execute(t: dict, d: Path, log) -> dict:
                     "summary": f"Claude {lim.get('label') or 'usage limit'} reached: waiting, resumes at "
                               f"{engines.limit_time(lim['resume_at'])}." + (f" {summary_text}" if code else "")}
         return {"status": "ok" if code == 0 else ("delai" if code == 124 else "echec"), "summary": summary_text}
-    if m == "browser-agents":
+    if m == "browsie":
         return _execute_agents(t, d, log, limit_s)
     if engines.is_local(m):
         start, wait_max = time.monotonic(), max(60, limit_s // 2)
@@ -1604,19 +1604,19 @@ def _execute_ai(t, d, log, limit_s, cwd, env) -> dict:
 
 def _execute_agents(t, d, log, limit_s) -> dict:
     admin = str(AGENTS / "bin/admin")
-    # tell browser-agents who creates the task; otherwise it would derive it from the calling systemd unit, which
+    # tell browsie who creates the task; otherwise it would derive it from the calling systemd unit, which
     # differs between the first run, a retry and a catch-up
-    env = {**os.environ, "BROWSER_AGENTS_CREATED_BY": f"routine:{t['id']}"}
+    env = {**os.environ, "BROWSIE_CREATED_BY": f"routine:{t['id']}"}
     args = [admin, "task", "add", t["profile"], t["instructions"].strip() + AGENTS_RULES, "--quiet"]
     if t.get("sites"):
         args += ["--sites", *t["sites"]]
     code, out = _process(args, AGENTS, env, log, 120)
     m = re.search(r"\d+", out)
     if code or not m:
-        return {"status": "echec", "summary": f"browser-agents refuses the task: {out.strip()[-200:]}"}
+        return {"status": "echec", "summary": f"Browsie refuses the task: {out.strip()[-200:]}"}
     n = m.group(0)
-    link = f"{AGENTS_URL}/#taches/{n}"
-    log.write(f"browser-agents task #{n}: {link}\n")
+    link = f"{AGENTS_URL}/#tasks/{n}"
+    log.write(f"Browsie task #{n}: {link}\n")
     code, out = _process([admin, "run", n, "--mode", "read", "--max-minutes", str(max(1, limit_s // 60 - 2))],
                            AGENTS, env, log, limit_s)   # stdout streamed to the log by _process
     _, show = _process([admin, "task", "show", n], AGENTS, env, log, 60)
@@ -1626,15 +1626,15 @@ def _execute_agents(t, d, log, limit_s) -> dict:
         task_item = {}
     text = task_item.get("result") or ""
     if text and not _run_file(d, "result.md").exists():
-        (d / "result.md").write_text(text + f"\n\n[browser-agents task #{n}]({link})\n")
+        (d / "result.md").write_text(text + f"\n\n[Browsie task #{n}]({link})\n")
     st = task_item.get("status", "")
     if st == "termine" and text:
         return {"status": "ok", "link": link}
-    waits = {"login": "browser-agents is waiting for a login", "a_valider": "browser-agents is waiting for your approval", "a_verifier": "result to check",
+    waits = {"login": "Browsie is waiting for a login", "a_valider": "Browsie is waiting for your approval", "a_verifier": "result to check",
               "captcha": "blocked by a captcha", "2fa": "waiting for a 2FA code", "bloque": "blocked", "echec": "failed",
               "annulee": "cancelled", "en_attente": "waiting", "en_cours": "still running"}
     return {"status": "echec", "link": link,
-            "summary": f"browser-agents task #{n}: {waits.get(st, st or 'unknown state')}. {_summarize(text, 160)}".strip()}
+            "summary": f"Browsie task #{n}: {waits.get(st, st or 'unknown state')}. {_summarize(text, 160)}".strip()}
 
 
 def _free_ram_gb() -> float | None:
@@ -1981,7 +1981,7 @@ def agent_schedules() -> list[dict]:
     try:
         p = subprocess.run([str(admin), "schedule", "list"], capture_output=True, text=True, timeout=30, cwd=AGENTS)
     except (OSError, subprocess.TimeoutExpired):
-        return [{"name": "browser-agents is not responding", "error": True}]
+        return [{"name": "Browsie is not responding", "error": True}]
     out = []
     for l in p.stdout.splitlines():
         m = re.match(r"#(\d+)\s+(.{22})\s(.{26})\s(\S+)\s+(\S+)\s+(.*)", l)
@@ -1990,7 +1990,7 @@ def agent_schedules() -> list[dict]:
             out.append({"id": m.group(1), "state": translate(state_text, "agents"), "when": m.group(3).strip(), "profile": m.group(4),
                         "engine": m.group(5), "name": m.group(6).split("   ! ")[0].strip(),
                         "paused": state_text.lower() == "paused",
-                        "link": f"{AGENTS_URL}/#taches"})
+                        "link": f"{AGENTS_URL}/#tasks"})
         elif l.strip():
             out.append({"name": l.strip()[:200]})
     return out

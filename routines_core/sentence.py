@@ -1,7 +1,7 @@
 """A task said in one sentence: "every Monday at 10:30, with sonnet, summarise the channel stats".
 
 The engine chosen in Settings reads the sentence, without tools, and proposes a task sheet as JSON; the code checks every
-field (quand through systemd, engine, project, browser-agents profile) and says what it changed. Nothing is created
+field (quand through systemd, engine, project, Browsie profile) and says what it changed. Nothing is created
 before "Create" is clicked in the page.
 """
 from __future__ import annotations
@@ -33,14 +33,14 @@ Rules:
 8am → "*-*-* 08:00"; weekdays at 9 → "Mon..Fri *-*-* 09:00"; the 1st of the month at 7am → "*-*-01 07:00"; every hour → \
 "hourly"; twice a day at 9am and 6pm → "*-*-* 09,18:00"; every Monday at 11 → "Mon *-*-* 11:00". "At 6pm" is 18:00. No \
 time given: 9:00. "Every week" with no day: Monday.
-- engine: "browser-agents" if the task must go to a site where an account is logged in (YouTube Studio, TikTok, \
+- engine: "browsie" if the task must go to a site where an account is logged in (YouTube Studio, TikTok, \
 Instagram, messages, comments, back office); otherwise the engine named in the request, exact key from the list ("with sonnet" → "sonnet", \
 "locally" → the first local engine of the list, "with deepseek" → its openrouter/... key); not said: "".
 - instructions: what must be done, in the user's own words and language, without the settings: no time, no engine, no \
 notification request ("notify me"). Keep every useful detail (accounts, URLs, numbers, criteria). Add \
 nothing.
 - project: the exact folder of a project from the list if the request clearly talks about it, otherwise "".
-- profile: for the browser-agents engine, the exact name of a profile from the list that matches the account concerned, otherwise "".
+- profile: for the browsie engine, the exact name of a profile from the list that matches the account concerned, otherwise "".
 - sites: only if the request forbids every other site, otherwise [].
 - output: "brouillons" if the task prepares texts to publish (replies, messages, posts); otherwise "resultat".
 - notify: "toujours" if the user wants to be told every time ("notify me", "let me know", "message me", "send me"); "jamais" if they want nothing; otherwise "echec".
@@ -107,8 +107,8 @@ def understand(sentence: str, engine: str | None = None) -> dict:
     engine_list = engines.engine_choices()
     projects, prf = project_list(), agent_profiles()
     context = (f"Today: {datetime.now():%A %d %B %Y %H:%M}.\n"
-                f"Engines: {', '.join(m['key'] + ' (' + m['label'] + ')' for m in engine_list)}, browser-agents (logged-in browser).\n"
-                f"Projects: {', '.join(projects)}.\nbrowser-agents profiles: {', '.join(prf)}.\n\nRequest:\n{sentence}")
+                f"Engines: {', '.join(m['key'] + ' (' + m['label'] + ')' for m in engine_list)}, browsie (logged-in browser).\n"
+                f"Projects: {', '.join(projects)}.\nBrowsie profiles: {', '.join(prf)}.\n\nRequest:\n{sentence}")
     lock = None
     if engines.is_local(engine):   # same rule as for runs: memory measured, one local model at a time
         available = core._free_ram_gb()
@@ -143,13 +143,13 @@ def understand(sentence: str, engine: str | None = None) -> dict:
     if not sheet["when"]:
         warnings.append("no time found in the sentence: please choose one")
     m = str(d.get("engine") or "").strip()
-    if core.ALIASES.get(m, m) == "browser-agents":   # the model may still answer an older name
-        sheet["engine"] = "browser-agents"
+    if core.ALIASES.get(m, m) == "browsie":   # the model may still answer an older name
+        sheet["engine"] = "browsie"
         p = str(d.get("profile") or "").strip()
         if p in prf:
             sheet["profile"] = p
         else:
-            warnings.append("browser-agents profile not found: please choose one" + (f" ({p!r} does not exist)" if p else ""))
+            warnings.append("Browsie profile not found: please choose one" + (f" ({p!r} does not exist)" if p else ""))
         sites = [s for s in d.get("sites") or [] if isinstance(s, str) and re.fullmatch(r"[\w.-]+\.[a-z]{2,}", s)]
         if sites:
             sheet["sites"] = sites

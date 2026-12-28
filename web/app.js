@@ -183,10 +183,10 @@ function engineItems(mo, withNoAI) {
   const family = {auto: "Automatic", agy: "Antigravity (Google)", claude: "Claude", local: "Local model (llama-swap)", openrouter: "OpenRouter"};
   const it = mo.engines.map(m => ({value: m.key, label: m.label.replace(/ \((subscription|OpenRouter|local)\)$/, ""), group: family[m.family],
     rare: m.family === "openrouter", hint: m.family === "local" ? (m.loaded ? "loaded" : "not loaded") : ""}));
-  if (withNoAI) it.unshift({value: "browser-agents", label: "browser-agents: browser logged in to an account", group: "No model chosen here"});
+  if (withNoAI) it.unshift({value: "browsie", label: "Browsie: browser logged in to an account", group: "No model chosen here"});
   return it;
 }
-const engineLabel = (mo, key) => key === "browser-agents" ? "browser-agents (logged-in browser)" : key === "script" ? "Script (no AI)" : (mo?.engines.find(m => m.key === key)?.label || key);
+const engineLabel = (mo, key) => key === "browsie" ? "Browsie (logged-in browser)" : key === "script" ? "Script (no AI)" : (mo?.engines.find(m => m.key === key)?.label || key);
 
 // ---- navigation ------------------------------------------------------------------------------------------------------
 function renderNav() {
@@ -345,12 +345,12 @@ function scheduleView() {
   const seg = (key, opts, name) => `<div class="seg" role="group" aria-label="${name}">${opts.map(([v, l]) => `<button type="button" class="${f[key] === v ? "on" : ""}" data-f="${key}" data-v="${v}" aria-pressed="${f[key] === v}">${l}</button>`).join("")}</div>`;
   const total = (show("routines") ? tasks.length : 0) + (show("pc") ? mins.length : 0) + (show("agents") ? agents.length : 0) + (show("others") ? others.length : 0);
   let h = title("Schedule", "", `<button class="btn pri" data-act="new-task">New task</button>`, "", "Everything scheduled on this machine. Routines tasks can be paused here; the rest is read only.");
-  h += `<div class="filters"><span class="lab">Source</span>${seg("src", [["all", "All"], ["routines", "Routines"], ["pc", 'PC timers'], ["agents", "browser-agents"], ["others", "Other"]], "Source")}
+  h += `<div class="filters"><span class="lab">Source</span>${seg("src", [["all", "All"], ["routines", "Routines"], ["pc", 'PC timers'], ["agents", "Browsie"], ["others", "Other"]], "Source")}
     <span class="lab">Status</span>${seg("state", [["all", "All"], ["active", "Active"], ["pause", "Paused"]], "Status")}
     <span class="lab">Model</span>${seg("ai", [["all", "All"], ["local", "Local"], ["agy", "Antigravity"], ["openrouter", "OpenRouter"], ["none", "No AI"]], "Model")}
     <input type="search" id="q" placeholder="Search tasks…" value="${esc(f.q)}" aria-label="Search tasks" enterkeyhint="search" autocomplete="off"><span class="n" role="status">${plur(total, "result")}</span></div>`;
   const chips = [];
-  if (f.src !== "all") chips.push(`<button data-clear="src">Source: ${{routines: "Routines", pc: "PC timers", agents: "browser-agents", others: "Other"}[f.src]} ×</button>`);
+  if (f.src !== "all") chips.push(`<button data-clear="src">Source: ${{routines: "Routines", pc: "PC timers", agents: "Browsie", others: "Other"}[f.src]} ×</button>`);
   if (f.state !== "all") chips.push(`<button data-clear="state">${f.state === "active" ? "Active" : "Paused"} ×</button>`);
   if (f.ai !== "all") chips.push(`<button data-clear="ai">Model: ${{local: "Local", agy: "Antigravity", openrouter: "OpenRouter", none: "No AI"}[f.ai]} ×</button>`);
   if (f.q) chips.push(`<button data-clear="q">\u201c${esc(f.q)}\u201d ×</button>`);
@@ -374,9 +374,9 @@ function scheduleView() {
     h += "</section>";
   }
   if (show("agents")) {
-    h += `<section><div class="head"><h2>Scheduled in browser-agents<span class="count-n">${agents.length}</span></h2></div>`;
+    h += `<section><div class="head"><h2>Scheduled in Browsie<span class="count-n">${agents.length}</span></h2></div>`;
     h += agents.length ? `<div class="rows">${agents.map(j => `<div class="row l-grid"><div class="name">${esc(j.name)}<small>${esc(j.profile ? `profile ${j.profile}` : "")}</small></div><div class="cell">${esc(j.when || "")}</div><div class="cell">${esc(j.state || "")}</div><div class="cell hide-m">${esc(j.engine && j.engine !== "-" ? j.engine : "")}</div><div>${j.paused ? pill("idle", "Paused") : j.error ? pill("bad", "Unreachable") : pill("ok", "Active")}</div></div>`).join("")}</div>`
-      : '<div class="empty row-quiet" title="Tasks scheduled in browser-agents show up here.">Nothing scheduled.</div>';
+      : '<div class="empty row-quiet" title="Tasks scheduled in Browsie show up here.">Nothing scheduled.</div>';
     h += "</section>";
   }
   if (show("others")) {
@@ -560,7 +560,7 @@ async function taskView(id) {
   h += `<section><div class="grid two">
     ${field("When", esc(view.when_text || t.when || "not scheduled"), esc(t.when || ""))}
     ${field("Next runs", d.next_runs.length && t.active && !d.paused ? d.next_runs.map(p => esc(dateText(p))).join("<br>") : esc(d.paused ? "paused" : !t.active ? "inactive" : "none planned"))}
-    ${field("Engine", esc(view.engine_text || engineLabel(mo, t.engine)), t.engine === "browser-agents" ? esc(`profile ${t.profile || "?"}${Array.isArray(t.sites) && t.sites.length ? " · " + t.sites.join(", ") : ""}`) : "")}
+    ${field("Engine", esc(view.engine_text || engineLabel(mo, t.engine)), t.engine === "browsie" ? esc(`profile ${t.profile || "?"}${Array.isArray(t.sites) && t.sites.length ? " · " + t.sites.join(", ") : ""}`) : "")}
     ${field("Project", esc(t.project || "none"), esc(t.dossier || ""))}
     ${field("Output", esc({resultat: "A result to read", brouillons: "Drafts to review"}[t.output] || t.output))}
     ${field("Telegram", esc({echec: "Only on failure", toujours: "Every run", jamais: "Never"}[t.notify] || t.notify), "drafts to review are always reported")}
@@ -580,7 +580,7 @@ async function runView(id, p) {
     `<a href="#history">History</a> › <a href="#task/${esc(id)}">${esc(j.name)}</a> › ${esc(dateText(j.started))}`);
   if (fixed(j)) h += `<div class="alerts"><div class="alert ok"><div class="ic">✓</div><div><b>${esc(fixedText(j))}</b><div class="det">This run ${esc((STATUSES[j.status] || [, j.status])[1].toLowerCase())}: ${esc(j.explanation || j.summary || "see the log")}</div></div><div class="cs"><a class="btn" href="#run/${esc(j.task)}/${esc(j.settled_by.run)}">View the run that worked</a></div></div></div>`;
   else if (j.summary && j.status !== "ok") h += `<div class="alerts"><div class="alert ${j.status === "en_cours" || j.status === "limite" ? "info" : "severe"}"><div class="ic">${j.status === "en_cours" ? "…" : j.status === "limite" ? "i" : "×"}</div><div><b>${esc((STATUSES[j.status] || [, j.status])[1])}</b><div class="det">${esc(j.explanation || j.summary)}</div></div></div></div>`;
-  if (externalLink(j.link)) h += `<p><a href="${esc(j.link)}" target="_blank" rel="noopener">Open the task in browser-agents ↗</a></p>`;
+  if (externalLink(j.link)) h += `<p><a href="${esc(j.link)}" target="_blank" rel="noopener">Open the task in Browsie ↗</a></p>`;
   h += `<section><div class="head"><h2>Result</h2></div>${j.result ? `<div class="md">${md(j.result)}</div>` : `<div class="empty">${j.status === "en_cours" ? "No result yet." : "No result written."}</div>`}</section>`;
   if (j.drafts?.length) h += `<section><div class="head"><h2>Drafts<span class="count-n">${j.drafts.length}</span></h2></div><div class="drafts">${j.drafts.map(b => draftCard({...b, task: id, run: p, task_name: j.name})).join("")}</div></section>`;
   h += `<section><details class="fold" ${j.status !== "ok" ? "open" : ""}><summary>Run log${j.log_cut ? " (last part only)" : ""}</summary><pre class="text">${esc(j.log || "empty")}</pre></details></section>`;
@@ -650,7 +650,7 @@ async function sheetForm(sheet, warnings, sentenceText, readInfo) {
   const F = {...sheet};
   const seg = (key, opts) => `<div class="seg" role="group">${opts.map(([v, l]) => `<button type="button" class="${F[key] === v ? "on" : ""}" data-seg="${key}" data-v="${v}" aria-pressed="${F[key] === v}">${l}</button>`).join("")}</div>`;
   const render = () => {
-    const agents = F.engine === "browser-agents";
+    const agents = F.engine === "browsie";
     dlg.innerHTML = `<form class="dlg" method="dialog" id="f-sheet"><div class="top"><h2 id="dlg-title">Check the task</h2><button class="btn ghost" type="button" data-close aria-label="Close">✕</button></div>
       ${readInfo ? `<div class="help">Read by ${esc(readInfo.read_by)} in ${(readInfo.ms / 1000).toFixed(1)} s. Fix anything that looks wrong.</div>` : ""}
       ${warnings.length ? `<div class="warnings">${warnings.map(a => `<div>${esc(a)}</div>`).join("")}</div>` : ""}
@@ -659,7 +659,7 @@ async function sheetForm(sheet, warnings, sentenceText, readInfo) {
         <label class="f"><span>When</span><input type="text" id="c-when" value="${esc(F.when)}" placeholder="Mon *-*-* 10:30 (Monday 10:30)" aria-describedby="c-when-txt" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><small class="help" id="c-when-txt" role="status"></small></label>
         <div class="f"><span class="muted" style="font-size:13px;font-weight:500">Engine</span><button class="btn choice" aria-haspopup="menu" aria-expanded="false" type="button" data-menu="f-engine">${esc(engineLabel(mo, F.engine))}</button></div>
         <div class="f"><span class="muted" style="font-size:13px;font-weight:500">Project</span><button class="btn choice" aria-haspopup="menu" aria-expanded="false" type="button" data-menu="f-project">${esc(F.project || "None")}</button></div>
-        ${agents ? `<div class="f"><span class="muted" style="font-size:13px;font-weight:500">browser-agents profile</span><button class="btn choice" aria-haspopup="menu" aria-expanded="false" type="button" data-menu="f-profile">${esc(F.profile || "Choose a profile")}</button></div>
+        ${agents ? `<div class="f"><span class="muted" style="font-size:13px;font-weight:500">Browsie profile</span><button class="btn choice" aria-haspopup="menu" aria-expanded="false" type="button" data-menu="f-profile">${esc(F.profile || "Choose a profile")}</button></div>
           <label class="f"><span>Allowed sites (optional)</span><input type="text" id="c-sites" value="${esc((F.sites || []).join(", "))}" placeholder="tiktok.com, youtube.com" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label>` : ""}
         <label class="f wide"><span>Instructions</span><textarea id="c-instructions" rows="5">${esc(F.instructions)}</textarea></label>
         <div class="f wide"><span class="muted" style="font-size:13px;font-weight:500">What the task produces</span>${seg("output", [["resultat", "A result to read"], ["brouillons", "Drafts to review"]])}</div>
@@ -690,7 +690,7 @@ async function sheetForm(sheet, warnings, sentenceText, readInfo) {
       const b = $("#create"), err = $("#sheet-err");
       b.disabled = true; b.innerHTML = '<span class="spinner"></span> Creating…'; err.textContent = "";
       const payload = {name: F.name, when: F.when, engine: F.engine, instructions: F.instructions, project: F.project || "", output: F.output, notify: F.notify, time_limit: F.time_limit};
-      if (F.engine === "browser-agents") { payload.profile = F.profile || ""; payload.sites = F.sites || []; }
+      if (F.engine === "browsie") { payload.profile = F.profile || ""; payload.sites = F.sites || []; }
       try {
         const r = await api("/api/create", {sheet: payload});
         dlg.close(); toast(`Task \u201c${F.name}\u201d created and scheduled`);

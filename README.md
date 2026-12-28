@@ -27,7 +27,7 @@
 
 Each task is a plain TOML sheet, `systemd` user timers handle scheduling and catch-up, and a local web page tracks every run, log, and draft:
 
-- **Engine-agnostic TOML sheets:** choose when it runs, which engine (any CLI agent, OpenAI-compatible API, `browser-agents`, or shell script), and what to produce.
+- **Engine-agnostic TOML sheets:** choose when it runs, which engine (any CLI agent, OpenAI-compatible API, `browsie`, or shell script), and what to produce.
 - **Drafts held for review:** edit, approve, or reject each draft before your publishing script picks it up.
 - **Full run history & safeguards:** records status, duration, logs, retries, time limits, and automatic rate-limit deferral.
 
@@ -84,10 +84,10 @@ it generated; `./routines apply --dry-run` prints the difference first. `./routi
 | `group` | project name used by the draft filter |
 | `when` | systemd `OnCalendar` expression |
 | `catch_up` | run a missed schedule at the next start (default `true`) |
-| `engine` | the name of an engine of your config, `browser-agents` or `script` |
+| `engine` | the name of an engine of your config, `browsie` or `script` |
 | `instructions` | what the AI must do |
 | `command` | command of a `script` task, as a list |
-| `profile`, `sites` | browser-agents profile and allowed sites |
+| `profile`, `sites` | Browsie profile and allowed sites |
 | `output` | `resultat` (a text to read) or `brouillons` (drafts to approve) |
 | `notify` | Telegram: `echec` (on failure, default), `toujours` (always), `jamais` (never; drafts are still reported) |
 | `time_limit`, `retries`, `retry_minutes` | minutes (default 30), new attempts (default 1), minutes between them (default 20) |
@@ -114,7 +114,7 @@ Run statuses are stored as `ok`, `echec` (failed), `delai` (timed out), `interro
 
 - One sheet per task: schedule (systemd `OnCalendar`), engine, instructions, output, notifications.
 - The engine is any command line agent or OpenAI compatible endpoint you configure, or a plain script, or a
-  browser-agents task.
+  Browsie task.
 - Each run keeps its status, duration, cost when the engine reports it, result, log and drafts.
 - Drafts are edited, approved or rejected one by one. A sending script of yours reads the approved ones.
 - A task can be described in one sentence in the page. An engine proposes the sheet, the code checks each field, and
@@ -138,7 +138,7 @@ names one file; a `KEY=value` file (`instance.env`) is read too. Secrets go in `
 | `reading_engine`, `default_engine`, `engine_aliases` | none. See [docs/engines.md](docs/engines.md) |
 | `local_url`, `local_default`, `local_skip`, `auto_models`, `local_selector` | llama-swap at `http://127.0.0.1:8080` and which models count |
 | `telegram_env` | file with `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` or `TELEGRAM_HOME_CHANNEL` |
-| `browser_agents`, `browser_agents_url` | folder and address of browser-agents |
+| `browsie`, `browsie_url` | folder and address of Browsie |
 
 The engine that reads sentences and the default engine can also be changed in the page, which saves them in
 `settings.json` next to the config.
@@ -191,14 +191,14 @@ name you add to `allowed_hosts`.
 | Sheets, runs, drafts | local files |
 | Notifications | official [Telegram Bot API](https://core.telegram.org/bots/api) |
 | Models | the CLIs you configure ([Claude Code](https://code.claude.com/docs/en/cli-reference), [Antigravity](https://antigravity.google/docs/overview/?tab=cli), [pi](https://github.com/earendil-works/pi), [opencode](https://opencode.ai/docs/cli/)) or the [OpenRouter API](https://openrouter.ai/docs/api/api-reference/chat/create-a-chat-completion) and [llama-swap](https://github.com/mostlygeek/llama-swap) |
-| Web pages behind a login | [browser-agents](https://github.com/emoubarak/browser-agents), only for tasks where no API covers the need |
+| Web pages behind a login | [browsie](https://github.com/emoubarak/browsie), only for tasks where no API covers the need |
 
 Links checked on 2026-12-24.
 
 ## Works with
 
 [social-drafts](https://github.com/emoubarak/social-drafts) writes the drafts and routines holds their approval.
-[browser-agents](https://github.com/emoubarak/browser-agents) runs browser tasks. Both are optional, and the skill in
+[browsie](https://github.com/emoubarak/browsie) runs browser tasks. Both are optional, and the skill in
 `skills/routines/` lets a coding agent drive routines.
 
 ### Drafts hub

@@ -359,8 +359,8 @@ class Page(BaseHTTPRequestHandler):
                     raise core.Refused("a \u201cscript\u201d task is added through a task file in the repository, not from the page")
                 if f.get("project") and f["project"] not in sentence.project_list():
                     raise core.Refused(f"unknown project: {f['project']}")
-                if f.get("engine") == "browser-agents" and f.get("profile") not in sentence.agent_profiles():
-                    raise core.Refused(f"unknown browser-agents profile: {f.get('profile') or 'none'}")
+                if f.get("engine") == "browsie" and f.get("profile") not in sentence.agent_profiles():
+                    raise core.Refused(f"unknown Browsie profile: {f.get('profile') or 'none'}")
                 if isinstance(f.get("time_limit"), str) and f["time_limit"].isdigit():
                     f["time_limit"] = int(f["time_limit"])
                 ident = sentence.free_id(str(f.get("name", "")))   # derived from the final name, not from the model's proposal

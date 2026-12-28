@@ -1,6 +1,6 @@
-"""Provenance of the browser-agents tasks started by a routine.
+"""Provenance of the Browsie tasks started by a routine.
 
-Every call to `bin/admin` receives `BROWSER_AGENTS_CREATED_BY = routine:<id>`, the same value for the first run, the
+Every call to `bin/admin` receives `BROWSIE_CREATED_BY = routine:<id>`, the same value for the first run, the
 retry and the catch-up (the systemd unit differs between them). The real `bin/admin` is not run: `_processus` is
 replaced, and the fake `task add` records what it was given, as the other side does.
 """
@@ -22,7 +22,7 @@ _env.set_up()
 sys.path.insert(0, str(RACINE))
 from routines_core import core  # noqa: E402
 
-CLE = "BROWSER_AGENTS_CREATED_BY"
+CLE = "BROWSIE_CREATED_BY"
 CLE_VALIDE = re.compile(r"^[A-Za-z0-9._:@/-]+$")
 
 
@@ -30,7 +30,7 @@ class ProvenanceAgents(unittest.TestCase):
     def setUp(self):
         self.d = Path(tempfile.mkdtemp(prefix="agents-provenance-"))
         self.appels = []
-        self.back_office = {}          # what a real browser-agents task would have recorded
+        self.back_office = {}          # what a real Browsie task would have recorded
         self._vrai = core._process
         core._process = self._faux
 
@@ -48,7 +48,7 @@ class ProvenanceAgents(unittest.TestCase):
         return 0, json.dumps({"status": "termine", "result": "done", "created_by": self.back_office.get("created_by")})
 
     def _tache(self):
-        return {"id": "weekly-check", "name": "Check", "engine": "browser-agents", "profile": "main-profile",
+        return {"id": "weekly-check", "name": "Check", "engine": "browsie", "profile": "main-profile",
                 "instructions": "read the page", "sites": ["example.com"], "time_limit": 30, "directory": str(self.d)}
 
     def test_les_trois_appels_admin_recoivent_l_identifiant(self):

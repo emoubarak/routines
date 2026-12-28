@@ -154,7 +154,7 @@ def checks() -> list[tuple[str, str, str]]:
     out.append(("warning" if bad or not sheets else "ok", "tasks",
                 f"{len(sheets)} sheet(s) in {core.TASKS}" + "".join(f"; {k}: {', '.join(v)}" for k, v in bad.items())))
     if not engines.configured():
-        out.append(("warning", "engines", "none configured: only script and browser-agents tasks run"))
+        out.append(("warning", "engines", "none configured: only script and browsie tasks run"))
     else:
         missing = sorted({e["command"][0] for e in engines.entries().values()
                           if e.get("command") and not shutil.which(engines._program(e["command"][0]))})
