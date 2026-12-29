@@ -4,7 +4,7 @@
 
 **Scheduled AI tasks on Linux systemd timers, with human-in-the-loop draft approval and headless alert repairs.**
 
-[![Tests](https://github.com/emoubarak/routines/actions/workflows/tests.yml/badge.svg)](https://github.com/emoubarak/routines/actions/workflows/tests.yml)
+[![Tests](https://github.com/mahdidaemon/routines/actions/workflows/tests.yml/badge.svg)](https://github.com/mahdidaemon/routines/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-3a9bff)](LICENSE)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3a9bff)
 ![Zero Dependencies](https://img.shields.io/badge/dependencies-stdlib%20only-30d158)
@@ -36,7 +36,7 @@ Each task is a plain TOML sheet, `systemd` user timers handle scheduling and cat
 Linux with a systemd user session, Python 3.11 or later, no Python packages.
 
 ```bash
-git clone https://github.com/emoubarak/routines && cd routines
+git clone https://github.com/mahdidaemon/routines && cd routines
 ./routines install            # writes the config if absent and the unit of the page
 ./routines install --enable   # also starts the page on http://127.0.0.1:8410 and schedules the active tasks
 ./routines doctor
@@ -191,14 +191,14 @@ name you add to `allowed_hosts`.
 | Sheets, runs, drafts | local files |
 | Notifications | official [Telegram Bot API](https://core.telegram.org/bots/api) |
 | Models | the CLIs you configure ([Claude Code](https://code.claude.com/docs/en/cli-reference), [Antigravity](https://antigravity.google/docs/overview/?tab=cli), [pi](https://github.com/earendil-works/pi), [opencode](https://opencode.ai/docs/cli/)) or the [OpenRouter API](https://openrouter.ai/docs/api/api-reference/chat/create-a-chat-completion) and [llama-swap](https://github.com/mostlygeek/llama-swap) |
-| Web pages behind a login | [browsie](https://github.com/emoubarak/browsie), only for tasks where no API covers the need |
+| Web pages behind a login | [browsie](https://github.com/mahdidaemon/browsie), only for tasks where no API covers the need |
 
 Links checked on 2026-12-24.
 
 ## Works with
 
-[social-drafts](https://github.com/emoubarak/social-drafts) writes the drafts and routines holds their approval.
-[browsie](https://github.com/emoubarak/browsie) runs browser tasks. Both are optional, and the skill in
+[social-drafts](https://github.com/mahdidaemon/social-drafts) writes the drafts and routines holds their approval.
+[browsie](https://github.com/mahdidaemon/browsie) runs browser tasks. Both are optional, and the skill in
 `skills/routines/` lets a coding agent drive routines.
 
 ### Drafts hub
