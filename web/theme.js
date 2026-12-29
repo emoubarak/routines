@@ -5,7 +5,7 @@ function barColor() {
   const force = document.documentElement.dataset.theme;
   document.querySelectorAll('meta[name="theme-color"]').forEach(m => {
     const darkSystem = force ? force === "dark" : (m.media || "").includes("dark");
-    m.content = darkSystem ? "#141414" : "#f5f5f6";
+    m.content = darkSystem ? "#09090b" : "#fcfcfc";
   });
 }
 barColor();

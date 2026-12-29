@@ -212,7 +212,7 @@ const engineLabel = (mo, key) => key === "browsie" ? "Browsie (logged-in browser
 function renderNav() {
   const c = S.state?.counters || {};
   const link = (h, l, n, cls) => `<a href="#${h}" data-v="${h}">${ic(h)}<span>${l}</span>${n ? `<span class="n ${cls || ""}">${n}</span>` : ""}</a>`;
-  $("#nav").innerHTML = link("today", "Today", c.running ? `${c.running}<span class="txt"> running</span>` : "", "blue") +
+  $("#nav").innerHTML = link("today", "Today", c.running ? `${c.running}<span class="txt"> running</span>` : "", "live") +
     link("schedule", "Schedule", "") +
     link("to-review", "To review", c.to_review || "", "orange") +
     link("history", "History", S.state ? openFailures().length || "" : "", "red") +
@@ -298,17 +298,13 @@ function todayView() {
   const upcoming = allUpcoming(24), next = allUpcoming(24 * 366).find(p => p.src === "Routines");
   let h = title("Today", "", `<button class="btn" data-act="refresh">${ic("refresh", 14)}Refresh</button>`, "", "Scheduled AI tasks: what is running, what waits for your approval, what is coming.");
   if (!e.tasks.length) return h + `<div class="empty"><b>No tasks yet</b><span>Schedule a task that runs by itself, then review what it produces here.</span><button class="btn pri" data-act="new-task">${ic("plus", 14)}New task</button></div>`;
-  // a stat only for what has a value; the rest in one quiet line
-  const cards = [], quietLine = [];
-  const stat = (n, cls, href, label, extra = "", tip = "") => n
-    ? cards.push(`<a class="kpi ${cls}" href="${href}" ${extra} title="${esc(tip)}"><div class="v">${n}</div><div class="l">${label}</div></a>`)
-    : null;
-  stat(runningRuns.length, "run", "#history", "Running");
-  stat(c.to_review, "warn", "#to-review", c.to_review === 1 ? "Draft to review" : "Drafts to review");
-  if (openOnes.length || !failedCount) stat(openOnes.length, "bad", "#history", openOnes.length === 1 ? "Failing task" : "Failing tasks", 'data-failures="1"', `${plur(failedCount, "failed run")} in 7 days, settled ones included`);
+  // inline summary strip: no orphan KPI boxes
+  const quietLine = [];
+  if (runningRuns.length) quietLine.push(`<a class="sum-item live" href="#history"><span class="dot ok" aria-hidden="true"></span><span class="num">${runningRuns.length}</span> running</a>`);
+  if (c.to_review) quietLine.push(`<a class="sum-item warn" href="#to-review"><span class="num">${c.to_review}</span> ${c.to_review === 1 ? "draft to review" : "drafts to review"}</a>`);
+  if (openOnes.length) quietLine.push(`<a class="sum-item bad" href="#history" data-failures="1" title="${esc(`${plur(failedCount, "failed run")} in 7 days, settled ones included`)}"><span class="num">${openOnes.length}</span> ${openOnes.length === 1 ? "failing task" : "failing tasks"}</a>`);
   if (!openOnes.length && failedCount) quietLine.push(`<a href="#history" data-failures="1">${plur(failedCount, "failed run")} in 7 days, none waiting</a>`);
   quietLine.push(next ? `<a href="${esc(next.link)}">Next routine ${relativeNext(next.when)}: ${esc(next.name)}</a>` : `<a href="#schedule">No routine scheduled</a>`);
-  if (cards.length) h += `<div class="kpis">${cards.join("")}</div>`;
   h += `<div class="quiet">${quietLine.join("")}</div>`;
   if (runningRuns.length) h += `<section><div class="head"><h2>Running</h2></div><div class="rows">${runningRuns.map(runRow).join("")}</div></section>`;
   const todo = [];

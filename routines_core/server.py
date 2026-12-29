@@ -32,6 +32,7 @@ TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=u
          ".webp": "image/webp", ".gif": "image/gif", ".mp4": "video/mp4", ".webm": "video/webm", ".pdf": "application/pdf", ".webmanifest": "application/manifest+json"}
 STATIC = {"/": "index.html", "/app.js": "app.js", "/theme.js": "theme.js", "/style.css": "style.css",
             "/sw.js": "sw.js", "/manifest.webmanifest": "manifest.webmanifest", "/favicon.svg": "favicon.svg",
+            "/fonts/Geist.woff2": "fonts/Geist.woff2", "/fonts/GeistMono.woff2": "fonts/GeistMono.woff2",
             "/fonts/Inter.woff2": "fonts/Inter.woff2", "/vendor/marked.min.js": "vendor/marked.min.js"}
 STATIC.update({f"/icons/{n}": f"icons/{n}" for n in ("icon-192.png", "icon-512.png", "maskable-192.png",
                                                         "maskable-512.png", "apple-touch-icon.png")})

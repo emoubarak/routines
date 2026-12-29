@@ -2,25 +2,24 @@
 name: routines
 mode: operate
 colors:
-  bg-canvas: { light: "#f5f5f6", dark: "#141414" }
-  bg-sidebar: { light: "#efeff1", dark: "#141414" }
-  bg-surface: { light: "#ffffff", dark: "#1a1a1a" }
-  bg-recessed: { light: "#f1f1f3", dark: "#181818" }
-  bg-control: { light: "rgba(20,20,20,0.06)", dark: "rgba(255,255,255,0.07)" }
-  border-hairline: { light: "rgba(20,20,20,0.075)", dark: "rgba(255,255,255,0.065)" }
-  border-strong: { light: "rgba(20,20,20,0.13)", dark: "rgba(255,255,255,0.11)" }
-  text-primary: { light: "#1c1c1e", dark: "#f2f2f2" }
-  text-secondary: { light: "#5f5f64", dark: "#a3a3a7" }
-  text-faint: { light: "#6c6c71", dark: "#8c8c91" }
-  action-primary: { light: "#1a1a1a", dark: "#f0f0f0" }
-  action-primary-ink: { light: "#ffffff", dark: "#141414" }
-  accent: { light: "#0066cc", dark: "#54a2ff" }
-  ok: { light: "#177a40", dark: "#4cc38a" }
-  warn: { light: "#9c4f04", dark: "#e8a13d" }
-  danger: { light: "#c22a23", dark: "#ff6b63" }
+  bg-canvas: { light: "#fcfcfc", dark: "#09090b" }
+  bg-sidebar: { light: "#f5f5f5", dark: "#050505" }
+  bg-surface: { light: "#f1f1f2", dark: "#121215" }
+  bg-recessed: { light: "#f2f2f4", dark: "#0e0e11" }
+  bg-control: { light: "rgba(9,9,11,0.06)", dark: "#1b1b1f" }
+  border-hairline: { light: "rgba(9,9,11,0.08)", dark: "rgba(255,255,255,0.08)" }
+  border-strong: { light: "rgba(9,9,11,0.15)", dark: "rgba(255,255,255,0.15)" }
+  text-primary: { light: "#09090b", dark: "#fafafa" }
+  text-secondary: { light: "#52525b", dark: "#a1a1aa" }
+  text-faint: { light: "#63636e", dark: "#82828c" }
+  action-primary: { light: "#09090b", dark: "#fafafa" }
+  action-primary-ink: { light: "#fafafa", dark: "#09090b" }
+  ok: { light: "#15803d", dark: "#22c55e" }
+  warn: { light: "#b45309", dark: "#f59e0b" }
+  danger: { light: "#dc2626", dark: "#ef4444" }
 typography:
-  body: "InterVar, -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif"
-  mono: "ui-monospace, 'SF Mono', Menlo, monospace"
+  body: "'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif"
+  mono: "'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace"
   weights: [400, 500, 600]
   scale: "title 26/600, section 15/600, body 14/400, row title 14/500, meta 12/400-500"
 spacing: [4, 8, 10, 12, 14, 16, 20, 24, 32]
