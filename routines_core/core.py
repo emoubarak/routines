@@ -1347,6 +1347,7 @@ def read_env(path: str) -> dict:
 
 def _env(t: dict, d: Path) -> dict:
     env = {**os.environ, "ROUTINES_RUN": str(d), "ROUTINES_TASK": t["id"],
+           "ROUTINES_TIME_LIMIT": str(t.get("time_limit", "")),   # minutes: an engine can scale its own timeouts to it
            "ROUTINES_PASSAGE": str(d), "ROUTINES_TACHE": t["id"],   # the earlier names, for existing scripts
            "DRAFTS_DIR": str(d)}   # the drafts hub contract: drafts.json, media/ and result.md go there
     if t.get("env_file"):   # e.g. an API token: the timer, "Run", a retry and the terminal all get it
