@@ -254,3 +254,7 @@ need Linux with `systemd-analyze`.
 ## License
 
 MIT
+
+## Model chains
+
+Declare `[chains.<key>]` and `[chain_models."<id>"]` in `config.toml` to order models (and their reasoning level) per kind of work on the Settings page. The choice is saved in `settings.json` for your own engines and scripts to read; see `routines_core/chains.py`.

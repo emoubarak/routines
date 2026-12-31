@@ -4,6 +4,8 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const S = {state: null, engines: null, f: {src: "all", state: "all", ai: "all", q: "", dStatus: "a_valider", dProject: "", dAccount: "", dPlatform: "", dKind: "", dTask: "", dSearch: "", dSort: "newest", hStatus: "all", hSearch: "", hCount: 50}, edits: {}};
 const ICONS = {
+  up: '<path d="m18 15-6-6-6 6"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
   today: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
   schedule: '<rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2v4M16 2v4"/>',
   "to-review": '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/>',
@@ -638,9 +640,53 @@ async function settings() {
     <div class="field" title="Can be changed task by task."><div class="l">Engine for new tasks</div><button class="pick block" aria-haspopup="menu" aria-expanded="false" data-menu="default_engine">${esc(engineLabel(mo, r.default_engine) || "Not set")}${ic("chev")}</button></div>
     <div class="field" title="Failures and drafts to review; every run is set per task."><div class="l">Notifications</div><div class="v">${S.state.telegram ? "Telegram" : "Not connected"}</div><small>Failures and drafts to review</small></div>
     <div class="field"><div class="l">Local models</div><div class="v">${mo.engines.filter(m => m.family === "local").map(m => `<div class="model-row" title="${esc(m.label)}"><span>${esc(m.label.replace(/ \(local\)$/, "").split(/[(,:]/)[0].trim())}</span><small>${m.loaded ? "loaded" : "loaded on demand"}</small></div>`).join("") || "llama-swap is not responding"}<span class="url">${esc(r.local_url)}</span></div></div></div></section>`;
+  h += chainsSection(mo.chains);
   const links = S.state.links || [];
   if (links.length) h += `<section class="outside-hub"><div class="head"><h2>Other tools</h2></div><div class="rows">${links.map(l => `<a class="row l-tool" href="${esc(l.url)}" target="_blank" rel="noopener"><div class="name">${esc(l.name)}</div><div class="cell">${esc(l.detail || "")}</div>${ic("ext", 14)}</a>`).join("")}</div></section>`;
   return h;
+}
+
+// A chain entry may end with a reasoning level: [model, level].
+function chainSplit(models, entry) {
+  for (const m of models) {
+    if (entry === m.id) return [m, ""];
+    const level = m.levels.find(l => entry === m.id + m.join + l);
+    if (level) return [m, level];
+  }
+  return [null, ""];
+}
+const levelName = l => !l ? "Default reasoning" : l === "xhigh" ? "Extra high" : l[0].toUpperCase() + l.slice(1);
+function chainsSection(c) {
+  if (!c || !c.categories.length) return "";
+  return `<section><div class="head"><h2>Model chains</h2></div>` + c.categories.map(cat => `<div class="chain">
+    <div class="chain-head"><div><h3>${esc(cat.label)}</h3><small>${esc(cat.detail)}</small></div><button class="btn ghost" data-chain="${esc(cat.key)}" data-act="add">${ic("plus")}Add fallback</button></div>
+    ${cat.entries.map((e, i) => {
+      const [m, level] = chainSplit(c.models, e), at = `data-chain="${esc(cat.key)}" data-i="${i}"`, n = `model ${i + 1} of ${esc(cat.label)}`;
+      return `<div class="step"><span class="num">${i + 1}</span>
+        <button class="pick" ${at} data-act="model" aria-haspopup="menu" aria-expanded="false" aria-label="Choose ${n}">${esc(m ? `${m.label} (${m.group})` : e)}${ic("chev")}</button>
+        ${m && m.levels.length ? `<button class="pick level" ${at} data-act="level" aria-haspopup="menu" aria-expanded="false" aria-label="Reasoning of ${n}">${esc(levelName(level))}${ic("chev")}</button>` : "<span></span>"}
+        <span class="acts"><button class="btn ghost" ${at} data-act="up" aria-label="Move ${n} up" ${i ? "" : "disabled"}>${ic("up")}</button><button class="btn ghost" ${at} data-act="down" aria-label="Move ${n} down" ${i < cat.entries.length - 1 ? "" : "disabled"}>${ic("down")}</button><button class="btn ghost bad" ${at} data-act="remove" aria-label="Remove ${n}">${ic("x")}</button></span></div>`;
+    }).join("") || '<p class="empty row-quiet">No model set.</p>'}
+  </div>`).join("") + "</section>";
+}
+async function chainAction(b) {
+  const c = (await engines()).chains, {chain: key, act} = b.dataset, i = Number(b.dataset.i);
+  const list = [...c.categories.find(x => x.key === key).entries];
+  const save = async () => {
+    try { await api("/api/settings", {chains: {[key]: list}}); S.engines = null; toast("Setting saved"); await router(); $$(`[data-chain="${key}"][data-act="${act}"]`)[act === "add" ? 0 : i]?.focus(); } catch (e) { toast(e.message, true); }
+  };
+  const fresh = m => m.id + (m.default ? m.join + m.default : "");
+  const choices = c.models.map(m => ({value: m.id, label: m.label, group: m.group}));
+  if (act === "add") return menu(b, choices, v => { list.push(fresh(c.models.find(m => m.id === v))); save(); }, {filter: true});
+  if (act === "remove") list.splice(i, 1);
+  else if (act === "up" || act === "down") { const j = i + (act === "up" ? -1 : 1); [list[i], list[j]] = [list[j], list[i]]; }
+  else {
+    const [m, level] = chainSplit(c.models, list[i]);
+    if (act === "model") return menu(b, choices, v => { list[i] = fresh(c.models.find(x => x.id === v)); save(); }, {value: m?.id, filter: true});
+    const levels = m.join === "-" ? m.levels : ["", ...m.levels];
+    return menu(b, levels.map(l => ({value: l, label: levelName(l)})), v => { list[i] = m.id + (v ? m.join + v : ""); save(); }, {value: level});
+  }
+  save();
 }
 
 // ---- new task --------------------------------------------------------------------------------------------------------
@@ -768,6 +814,7 @@ function wire(view) {
       try { await api("/api/settings", {[k]: v}); S.engines = null; toast("Setting saved"); router(); } catch (e) { toast(e.message, true); }
     }, {value: mo.settings[k]});
   }));
+  $$("[data-chain]", view).forEach(b => b.addEventListener("click", () => chainAction(b)));
   $$("[data-more=draft]", view).forEach(b => b.addEventListener("click", () => {
     const items = [];
     if (b.dataset.like === "1") items.push({value: "like_only", label: "Like only"});

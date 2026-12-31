@@ -24,7 +24,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import compat, config, core, engines, hermes, sentence
+from . import chains, compat, config, core, engines, hermes, sentence
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
@@ -270,7 +270,7 @@ class Page(BaseHTTPRequestHandler):
                 return self._json(task_detail(q.get("id", "")))
             if u.path == "/api/engines":
                 return self._json({"engines": engines.engine_choices(), "settings": engines.load_settings(),
-                                   "projects": sentence.project_list(), "profiles": sentence.agent_profiles()})
+                                   "projects": sentence.project_list(), "profiles": sentence.agent_profiles(), "chains": chains.page()})
             if u.path == "/api/log":
                 return self._json({"log": unit_log(q.get("unit", q.get("unite", "")))})
             if u.path == "/api/repairs":
@@ -384,6 +384,11 @@ class Page(BaseHTTPRequestHandler):
                         if engines.unknown_engine(str(d[k])):
                             raise core.Refused(f"unknown engine: {d[k]}")
                         changes[k] = str(d[k])
+                if "chains" in d:
+                    try:
+                        chains.save(d["chains"])
+                    except ValueError as exc:
+                        raise core.Refused(str(exc)) from exc
                 r = engines.write_settings(changes)
                 return self._json({"ok": True, **({"reglages": compat.old_keys(compat.SETTINGS, r)} if old else {"settings": r})})
             return self._error("unknown action", 404)

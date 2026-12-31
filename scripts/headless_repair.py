@@ -22,13 +22,14 @@ ENV_FILE = Path.home() / ".hermes/.env"
 AGENTDESK_ENV = Path.home() / "repos/emoubarak/agentdesk/instance/env"
 
 
-AGENTDESK_DATA = AGENTDESK_ENV.with_name("data.json")
+SETTINGS = Path(os.environ.get("ROUTINES_SETTINGS")
+                or Path(os.environ.get("ROUTINES_HOME") or Path.home() / ".config/routines") / "settings.json")
 
 
 def read_chain():
     val = os.environ.get("DASH_AGENT_CHAIN", "").strip()
-    try:   # the "Repair" chain of the Agent Loop page wins
-        val = json.loads(AGENTDESK_DATA.read_text())["ui"]["loop"]["task_repair_chain"].strip() or val
+    try:   # the "repair" chain of the Settings page wins
+        val = json.loads(SETTINGS.read_text())["chains"]["repair"].strip() or val
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         pass
     if not val and AGENTDESK_ENV.is_file():

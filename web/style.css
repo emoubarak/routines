@@ -521,3 +521,12 @@ dialog::backdrop{background:var(--backdrop);backdrop-filter:blur(2px);-webkit-ba
 @media (max-width:430px){
   .draft .foot .btn{flex:1 1 auto}
 }
+
+.chain{margin-bottom:16px}
+.chain-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:6px 0}
+.chain-head small{display:block;color:var(--muted)}
+.chain .step{display:grid;grid-template-columns:22px minmax(0,1fr) 170px auto;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
+.chain .num{color:var(--faint);font-family:var(--mono);font-size:12px}
+.chain .pick{width:100%}
+.chain .acts{display:flex;gap:4px}
+@media (max-width:640px){.chain .step{grid-template-columns:22px minmax(0,1fr)}.chain .step>:not(.num){grid-column:2}}

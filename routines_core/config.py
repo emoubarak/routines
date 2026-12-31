@@ -7,7 +7,7 @@ lines (instance.env), is still read: ROUTINES_CONFIG may name such a file, and i
 
 Every top level key of config.toml is the environment variable ROUTINES_<KEY> (host, port: HOST, PORT), so that the
 processes a task starts see the same settings. A variable already set in the environment wins. ~, $HOME and ${HOME} are
-expanded. The tables [engines.<name>] and [favorites] are read by the engine module.
+expanded. The tables [engines.<name>] and [favorites] are read by the engine module, [chains] and [chain_models] by chains.py.
 """
 from __future__ import annotations
 
@@ -125,7 +125,7 @@ def load() -> None:
         except tomllib.TOMLDecodeError as exc:
             raise ConfigError(f"cannot read {f}: {exc}") from exc
         for k, v in data.items():
-            if k in ("engines", "favorites"):
+            if k in ("engines", "favorites", "chains", "chain_models"):
                 if not isinstance(v, dict):
                     raise ConfigError(f"{f}: [{k}] must be a table")
                 TABLES[k] = v
