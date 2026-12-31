@@ -22,8 +22,15 @@ ENV_FILE = Path.home() / ".hermes/.env"
 AGENTDESK_ENV = Path.home() / "repos/emoubarak/agentdesk/instance/env"
 
 
+AGENTDESK_DATA = AGENTDESK_ENV.with_name("data.json")
+
+
 def read_chain():
     val = os.environ.get("DASH_AGENT_CHAIN", "").strip()
+    try:   # the "Repair" chain of the Agent Loop page wins
+        val = json.loads(AGENTDESK_DATA.read_text())["ui"]["loop"]["task_repair_chain"].strip() or val
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        pass
     if not val and AGENTDESK_ENV.is_file():
         for line in AGENTDESK_ENV.read_text(errors="replace").splitlines():
             if line.startswith("DASH_AGENT_CHAIN="):
@@ -37,6 +44,9 @@ def read_chain():
         if e == "agy" or e.startswith("agy:"):
             model, _, effort = e[4:].partition(":")
             out.append(("agy", model, effort))
+        elif e.startswith("claude:"):
+            model, _, effort = e[7:].partition(":")
+            out.append(("claude", model, effort))
         elif e == "opencode" or e.startswith("opencode:"):
             out.append(("opencode", e[9:], ""))
         elif "/" in e:
@@ -77,6 +87,12 @@ def run_worker(job_id, folder, prompt, title):
                     cmd += ["-m", model]
                 cmd.append(prompt)
                 used = model or "opencode"
+            elif kind == "claude":
+                cmd = [shutil.which("claude") or str(Path.home() / ".local/bin/claude"), "-p", prompt,
+                       "--output-format", "text", "--dangerously-skip-permissions", "--model", model]
+                if effort:
+                    cmd += ["--effort", effort]
+                used = f"claude:{model}"
             else:
                 cmd = [agy_bin, "-p", prompt, "--output-format", "text",
                        "--dangerously-skip-permissions", "--disable-slash-commands",
