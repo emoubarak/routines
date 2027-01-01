@@ -24,7 +24,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import chains, compat, config, core, engines, hermes, sentence
+from . import chains, compat, config, core, engines, hermes, icons, sentence
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
@@ -109,6 +109,11 @@ def git_push(message: str, path: Path) -> None:
 def overview(fresh: bool = False) -> dict:
     inv = inventory(fresh)
     task_list = core.task_views(inv["timers"])
+    for t in task_list:
+        command = t.get("command") or []
+        t["logo_project"] = t.get("project") or icons.project_of(" ".join(map(str, command)) if isinstance(command, list) else str(command))
+    timers = [{**m, "project": icons.project_of(m.get("command", ""), m.get("directory", ""))} for m in inv["timers"] if not m["ours"]]
+    used = {t["logo_project"] for t in task_list} | {m["project"] for m in timers}
     week = time.time() - 7 * 86400
     # the latest 300 runs for the lists, PLUS every run of the last 7 days (the failures of a slow task stay visible
     # when another task runs often)
@@ -128,7 +133,8 @@ def overview(fresh: bool = False) -> dict:
     sending = [j for i, j in enumerate(runs_list) if i < 300 or j["status"] == "en_cours"
              or (j["status"] in core.FAILURES and j.get("started", 0) > week)]
     return {"now": time.time(), "tasks": task_list, "runs": sending, "drafts": drafts,
-            "others": {"timers": [m for m in inv["timers"] if not m["ours"]], "crontab": inv["crontab"],
+            "icons": sorted(p for p in used if p and icons.find(p)),
+            "others": {"timers": timers, "crontab": inv["crontab"],
                        "agents": inv["agents"], "hermes": inv.get("hermes", [])},
             "inventory_read": inv["read_at"], "links": _links(),
             "kinds": dict(core.TRANSLATIONS.get("kinds") or core.TRANSLATIONS.get("natures", [])), "telegram": core._telegram() is not None,
@@ -260,6 +266,11 @@ class Page(BaseHTTPRequestHandler):
                 if u.path == "/theme.js":
                     body = f"const HUB = {json.dumps(os.environ.get('ROUTINES_FRAME', ''))};\n".encode() + body
                 return self._send(200, body, TYPES.get(f.suffix, "application/octet-stream"), cache)
+            if u.path == "/api/icon":
+                f = icons.find(q.get("project", ""))
+                if not f:
+                    return self._error("no icon", 404)
+                return self._send(200, f.read_bytes(), TYPES.get(f.suffix, "image/x-icon"), "max-age=86400")
             if u.path == "/api/media":
                 return self._media(core.media_file(q.get("task", q.get("tache", "")), q.get("run", q.get("p", "")), q.get("f", "")))
             if u.path == "/api/state":

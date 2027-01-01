@@ -276,15 +276,21 @@ function openFailures(settled) {
   return [...by.values()];
 }
 const FREQUENT = /^(every \d+ min|every minute)/;
-const nextRow = p => `<a class="row l-next" href="${esc(p.link)}"><div class="name">${esc(p.name)}</div><div class="cell">${nextCell(p.when)}</div><div><span class="chip ${p.src === "Routines" ? "src" : ""}">${esc(p.src)}</span></div></a>`;
+// the logo of the project a row belongs to; without one, the project's initial (or a clock for no project)
+function logo(project) {
+  if (project && S.state.icons.includes(project)) return `<img class="logo" src="/api/icon?project=${encodeURIComponent(project)}" alt="" title="${esc(project)}" width="20" height="20" loading="lazy">`;
+  return `<span class="logo" title="${esc(project || "No project")}" aria-hidden="true">${project ? esc(project.split("/").pop()[0].toUpperCase()) : ic("schedule", 13)}</span>`;
+}
+const taskLogo = id => logo(S.state.tasks.find(t => t.id === id)?.logo_project);
+const nextRow = p => `<a class="row l-next" href="${esc(p.link)}"><div class="name has-logo">${logo(p.project)}${esc(p.name)}</div><div class="cell">${nextCell(p.when)}</div><div><span class="chip ${p.src === "Routines" ? "src" : ""}">${esc(p.src)}</span></div></a>`;
 
 // ---- Today -------------------------------------------------------------------------------------------------------
 function allUpcoming(hours) {
   const lim = S.state.now + hours * 3600, out = [];
-  for (const t of S.state.tasks) if (t.next && t.next < lim) out.push({name: t.name, when: t.next, src: "Routines", link: `#task/${t.id}`, frequent: FREQUENT.test(t.when_text || "")});
+  for (const t of S.state.tasks) if (t.next && t.next < lim) out.push({name: t.name, when: t.next, project: t.logo_project, src: "Routines", link: `#task/${t.id}`, frequent: FREQUENT.test(t.when_text || "")});
   for (const m of S.state.others.timers) {
     if (!m.next || m.next > lim || m.system || FREQUENT.test(m.when)) continue;   // reruns every few minutes would drown the list
-    out.push({name: m.name, when: m.next, src: "PC timer", link: "#schedule"});
+    out.push({name: m.name, when: m.next, project: m.project, src: "PC timer", link: "#schedule"});
   }
   return out.sort((a, b) => a.when - b.when);
 }
@@ -337,7 +343,7 @@ function todayView() {
 }
 function runRow(j) {
   const isRunning = j.status === "en_cours";
-  return `<a class="row l-run" title="Started ${esc(STARTED_BY[j.by] || j.by || "")}, cost ${j.cost == null ? "not counted" : "$" + j.cost.toFixed(3)}" href="#run/${esc(j.task)}/${esc(j.run)}"><div class="name">${esc(j.name)}<small title="${esc(fixed(j) ? fixedText(j) + " " + (j.explanation || j.summary || "") : j.explanation || j.summary || (isRunning ? "running" : ""))}">${fixed(j) ? esc(fixedText(j)) + " " : ""}${esc(j.explanation || j.summary || (isRunning ? "running" : ""))}</small></div>
+  return `<a class="row l-run" title="Started ${esc(STARTED_BY[j.by] || j.by || "")}, cost ${j.cost == null ? "not counted" : "$" + j.cost.toFixed(3)}" href="#run/${esc(j.task)}/${esc(j.run)}"><div class="name has-logo">${taskLogo(j.task)}${esc(j.name)}<small title="${esc(fixed(j) ? fixedText(j) + " " + (j.explanation || j.summary || "") : j.explanation || j.summary || (isRunning ? "running" : ""))}">${fixed(j) ? esc(fixedText(j)) + " " : ""}${esc(j.explanation || j.summary || (isRunning ? "running" : ""))}</small></div>
     <div class="cell">${dateText(j.started)}<small>${isRunning ? `for ${duration(Math.round(S.state.now - j.started))}` : relative(j.started)}</small></div>
     <div class="cell hide-m">${isRunning ? "" : duration(j.duration)}<small>${j.drafts ? plur(j.drafts, "draft") : ""}</small></div>
     <div class="cell hide-m">${j.cost == null ? "" : cost(j)}<small>${j.by === "minuteur" ? "" : `started ${STARTED_BY[j.by] || esc(j.by || "")}`}</small></div>
@@ -416,7 +422,7 @@ function taskRow(t) {
   const d = t.last;
   const state = t.problems.length ? pill("bad", "Task file rejected") : t.running ? pill("run", "Running") : t.paused ? pill("idle", "Paused") : !t.active ? pill("idle", t.waiting ? "Waiting" : "Inactive") : "";
   const meta = [t.project, t.engine_text].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join("");
-  return `<div class="row clickable l-grid" data-href="#task/${esc(t.id)}" role="link" tabindex="0"><div class="name">${esc(t.name)} ${state}<small class="meta" title="${esc([t.project, t.engine_text].filter(Boolean).join(", "))}">${meta}</small></div>
+  return `<div class="row clickable l-grid" data-href="#task/${esc(t.id)}" role="link" tabindex="0"><div class="name has-logo">${logo(t.logo_project)}${esc(t.name)} ${state}<small class="meta" title="${esc([t.project, t.engine_text].filter(Boolean).join(", "))}">${meta}</small></div>
     <div class="cell">${esc(t.when_text || t.when || "not scheduled")}</div>
     <div class="cell">${t.next ? nextCell(t.next) : `<span class="muted">${t.paused ? "paused" : !t.active ? "inactive" : "none planned"}</span>`}</div>
     <div class="cell">${d ? `${status(d.status)}<small>${relative(d.started)}</small>` : '<span class="muted">never run</span>'}</div>
@@ -426,7 +432,7 @@ function taskRow(t) {
 const blockedReason = t => t.running ? "Already running" : t.problems?.length ? "Task file rejected: see the details" : t.waiting ? `Waiting: ${t.waiting}` : "";
 function timerRow(m) {
   const res = m.running ? pill("run", "Running") : !m.last ? pill("idle", "Never run") : m.result === "ok" ? pill("ok", "Succeeded") : pill("bad", `Failed (${m.result}${m.code && m.code !== "0" ? ", code " + m.code : ""})`);
-  return `<div class="row l-grid"><div class="name">${esc(m.name)}<small title="${esc(m.command)}">${esc(m.unit)}${m.active ? "" : " / disabled"}</small></div>
+  return `<div class="row l-grid"><div class="name has-logo">${logo(m.project)}${esc(m.name)}<small title="${esc(m.command)}">${esc(m.unit)}${m.active ? "" : " / disabled"}</small></div>
     <div class="cell">${esc(m.when || "not scheduled")}</div><div class="cell">${nextCell(m.next)}</div>
     <div class="cell">${res}<small>${m.last ? relative(m.last) : ""}</small></div>
     <div class="acts"><button class="btn ghost" data-act="log" data-unit="${esc(m.unit)}" data-name="${esc(m.name)}" data-command="${esc(m.command || "")}" aria-label="Log of ${esc(m.name)}">Log</button></div></div>`;

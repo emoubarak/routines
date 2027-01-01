@@ -231,6 +231,9 @@ section>.head h2{display:flex;align-items:center;gap:7px}
 @media (hover:hover){a.row:hover,.row.clickable:hover{background:var(--hover);text-decoration:none}}
 a.row,.row.clickable{cursor:pointer}
 .row .name{font-weight:500;font-size:13.5px;min-width:0;overflow-wrap:anywhere}
+.row .name.has-logo{position:relative;padding-left:30px}
+.logo{position:absolute;left:0;top:0;width:20px;height:20px;border-radius:5px;object-fit:contain}
+span.logo{display:grid;place-items:center;background:var(--zone);border:1px solid var(--line);color:var(--muted);font:600 12px/1 var(--font)}
 .row .name small{display:block;font-weight:400;color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .row .name small.meta{display:flex;gap:8px;flex-wrap:wrap;white-space:normal;overflow:visible}
 .row .cell{font-size:13px;min-width:0;font-family:var(--mono);font-variant-numeric:tabular-nums}

@@ -1,7 +1,7 @@
 // Minimal service worker: makes the page installable; everything goes to the network (state must stay fresh).
 // VERSION changes when the page and the server change their exchanges: open and installed apps then reload, so that
 // an earlier script never reads newer answers.
-const VERSION = "routines-3";
+const VERSION = "routines-4";
 let replaces = false;
 self.addEventListener("install", () => { replaces = !!self.registration.active; self.skipWaiting(); });
 self.addEventListener("activate", e => e.waitUntil((async () => {
