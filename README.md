@@ -198,7 +198,8 @@ Links checked on 2026-12-24.
 
 ## Works with
 
-[social-drafts](https://github.com/mahdidaemon/social-drafts) writes the drafts and routines holds their approval.
+[content-board](https://github.com/mahdidaemon/content-board) drafts replies and posts; routines holds their approval, or leaves it
+to its page (`review_elsewhere`).
 [browsie](https://github.com/mahdidaemon/browsie) runs browser tasks. Both are optional, and the skill in
 `skills/routines/` lets a coding agent drive routines.
 
