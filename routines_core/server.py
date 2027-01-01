@@ -129,6 +129,11 @@ def overview(fresh: bool = False) -> dict:
         if j.get("status") in core.FAILURES and not j.get("settled") and p and p.get("by") != "script" and p.get("since", 0) > j.get("started", 0):
             j["settled"] = "pause"
     drafts = core.all_drafts()
+    elsewhere = 0
+    for b in drafts:
+        if b["status"] == "a_valider" and core.reviewed_elsewhere(b.get("task", "")):
+            b["elsewhere"] = True
+            elsewhere += 1
     # the page gets the latest 300, plus the failures of the last 7 days and what is running (not thousands of successes)
     sending = [j for i, j in enumerate(runs_list) if i < 300 or j["status"] == "en_cours"
              or (j["status"] in core.FAILURES and j.get("started", 0) > week)]
@@ -139,7 +144,8 @@ def overview(fresh: bool = False) -> dict:
             "inventory_read": inv["read_at"], "links": _links(),
             "kinds": dict(core.TRANSLATIONS.get("kinds") or core.TRANSLATIONS.get("natures", [])), "telegram": core._telegram() is not None,
             "subscription_engines": sorted(k for k, e in engines.entries().items() if e.get("subscription")),
-            "counters": {"to_review": sum(b["status"] == "a_valider" for b in drafts),
+            "review_elsewhere": {"name": core.REVIEW_NAME, "url": core.REVIEW_URL, "count": elsewhere},
+            "counters": {"to_review": sum(b["status"] == "a_valider" and not b.get("elsewhere") for b in drafts),
                           "running": sum(j["status"] == "en_cours" for j in runs_list),
                           "failures7": sum(j["status"] in core.FAILURES and j.get("started", 0) > week for j in runs_list),
                           "alerts": sum(j["status"] in core.FAILURES and j.get("started", 0) > week and not j.get("settled")

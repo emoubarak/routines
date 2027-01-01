@@ -151,6 +151,7 @@ Optional modules, off until their key is set:
 | `gpu_arbiter` | local models wait while something else holds the GPU |
 | `hermes_home` | the cron jobs of a Hermes agent in Schedule |
 | `accounts_file` | filter drafts by account |
+| `review_elsewhere`, `review_url`, `review_name` | tasks (`["content-*"]`) whose drafts are decided in another page, its address and name: they leave "To review" and its counter |
 | `like_kinds` | a "like" button on drafts of these kinds |
 | `alert_log` | every notification also written as a JSON line |
 | `explain_command` | turns a failed run into one sentence |

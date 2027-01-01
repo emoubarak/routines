@@ -458,7 +458,7 @@ const hasStatus = (b, s = S.f.dStatus) => s === "all" || b.status === s;
 const searchableText = b => [draftTitle(b.title), b.text, b.context, b.account, b.task_name].join(" ").toLowerCase();
 const matchesSearch = b => { const q = S.f.dSearch.trim().toLowerCase(); return !q || searchableText(b).includes(q); };
 // the drafts that pass every filter but `sauf`: the count each choice shows
-const filteredDrafts = (except = null, status = S.f.dStatus) => S.state.drafts.filter(b => hasStatus(b, status) && matchesSearch(b) && DRAFT_FILTERS.every(br => br.k === except || inBrick(br, b)));
+const filteredDrafts = (except = null, status = S.f.dStatus) => S.state.drafts.filter(b => !b.elsewhere && hasStatus(b, status) && matchesSearch(b) && DRAFT_FILTERS.every(br => br.k === except || inBrick(br, b)));
 function filterChoices(br) {
   const by = new Map();
   for (const b of filteredDrafts(br.k)) by.set(br.val(b), (by.get(br.val(b)) || 0) + 1);
@@ -472,6 +472,8 @@ function toReview() {
   const n = s => filteredDrafts(null, s).length;
   let h = title("To review", "", "", "", "The texts prepared by the tasks (replies, messages, posts). Nothing is published without your approval.");
   h += `<details class="note"><summary>How approval works</summary>Approve marks the text as ready. A task that has its own sending script picks it up from there; otherwise Copy puts the text on the clipboard.</details>`;
+  const away = S.state.review_elsewhere;
+  if (away?.count) h += `<p class="muted">${plur(away.count, "draft")} ${away.count === 1 ? "is" : "are"} decided in ${away.url ? `<a href="${esc(away.url)}" target="_blank" rel="noopener">${esc(away.name)}</a>` : esc(away.name)}.</p>`;
   h += `<div class="filters filters-b"><div class="seg" role="group" aria-label="Status">${[["a_valider", "To review"], ["valide", "Approved"], ["publie", "Published"], ["rejete", "Rejected"], ["all", "All"]].map(([v, l]) => `<button type="button" class="${f.dStatus === v ? "on" : ""}" data-f="dStatus" data-v="${v}" aria-pressed="${f.dStatus === v}">${l} (${n(v)})</button>`).join("")}</div>
     <input type="search" id="dSearch" placeholder="Search drafts" aria-label="Search drafts" value="${esc(f.dSearch)}" enterkeyhint="search" autocomplete="off">`;
   for (const br of DRAFT_FILTERS.filter(x => x.asChips)) {

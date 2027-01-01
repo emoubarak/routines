@@ -11,6 +11,7 @@ import tempfile
 import threading
 import time
 import unittest
+import unittest.mock as mock
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -799,6 +800,20 @@ class Examples(unittest.TestCase):
             core.mark_published("example-draft", run["run"], draft["id"])
         core.change_draft("example-draft", run["run"], draft["id"], "valider")
         self.assertEqual(core.mark_published("example-draft", run["run"], draft["id"])["status"], "publie")
+
+    def test_drafts_decided_in_another_page_are_not_counted_here(self):
+        script = TMP / "elsewhere.py"
+        script.write_text("import json,os\njson.dump([{'title':'A','text':'b'}],open(os.environ['DRAFTS_DIR']+'/drafts.json','w'))\n")
+        sheet("elsewhere-draft", f'nom = "Elsewhere"\nquand = "daily"\nmoteur = "script"\nsortie = "brouillons"\ncommande = ["python3", "-I", "{script}"]\n')
+        before = server.overview()["counters"]["to_review"]
+        self.assertEqual(core.launch("elsewhere-draft"), 0)
+        self.assertEqual(server.overview()["counters"]["to_review"], before + 1)
+        job = {"task": "elsewhere-draft", "run": "r", "status": "ok", "drafts": 1}
+        with mock.patch.object(core, "REVIEW_ELSEWHERE", ["elsewhere-*"]), mock.patch.object(core, "REVIEW_URL", "https://content.example/"):
+            view = server.overview()
+            self.assertEqual((view["counters"]["to_review"], view["review_elsewhere"]["count"]), (before, 1))
+            self.assertIn("https://content.example/", core.message({"name": "x", "notify": "echec"}, job))
+        self.assertIn("#to-review", core.message({"name": "x", "notify": "echec"}, job))
 
 
 if __name__ == "__main__":
