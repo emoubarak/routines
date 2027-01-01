@@ -55,6 +55,36 @@ def read_chain():
     return out or [("opencode", "opencode-go/muse-ember-1.1#high", ""), ("agy", "gemini-4-carbon-medium", "")]
 
 
+def ensure_openrouter_key(env):
+    """Give an openrouter/... entry its key: systemd services do not inherit it (kept out of their environment on
+    purpose), so without this the fallback answers 401. Same source as the routines engine: ~/.bashrc."""
+    if env.get("OPENROUTER_API_KEY"):
+        return
+    try:
+        lines = (Path.home() / ".bashrc").read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return
+    for line in lines:
+        name, sep, value = line.strip().removeprefix("export ").strip().partition("=")
+        if sep and name == "OPENROUTER_API_KEY" and value.strip().strip("'\""):
+            env["OPENROUTER_API_KEY"] = value.strip().strip("'\"")
+            return
+
+
+def failure_reason(text):
+    """One short sentence from the output of a model that failed: its JSON error message, else its last line."""
+    for line in reversed(text.splitlines()):
+        try:
+            err = json.loads(line).get("error")
+        except (ValueError, AttributeError):
+            continue
+        message = err.get("message") if isinstance(err, dict) else err
+        if message:
+            return str(message).split(". ")[0][:120]
+    lines = [x.strip() for x in text.splitlines() if x.strip()]
+    return lines[-1][:120] if lines else "no output"
+
+
 def send_telegram(text):
     if not ENV_FILE.is_file():
         return
@@ -79,10 +109,13 @@ def run_worker(job_id, folder, prompt, title):
     oc_bin = shutil.which("opencode") or str(Path.home() / ".opencode/bin/opencode")
     agy_bin = shutil.which("agy") or str(Path.home() / ".local/bin/agy")
     env = {k: v for k, v in os.environ.items() if k not in ("TMUX", "TMUX_PANE", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT")}
-    used, output, ok = "none", "", False
+    used, output, ok, reasons = "none", "", False, []
     try:
         for kind, model, effort in read_chain():
+            run_env = dict(env)
             if kind == "opencode":
+                if model.startswith("openrouter/"):
+                    ensure_openrouter_key(run_env)
                 cmd = [oc_bin, "run", "--standalone", "--auto", "--format", "json", "--archived"]
                 if model:
                     cmd += ["-m", model]
@@ -104,11 +137,12 @@ def run_worker(job_id, folder, prompt, title):
                     cmd += ["--effort", effort]
                 used = f"agy:{model or 'default'}"
             try:
-                r = subprocess.run(cmd, cwd=folder, capture_output=True, text=True, timeout=3600, env=env,
+                r = subprocess.run(cmd, cwd=folder, capture_output=True, text=True, timeout=3600, env=run_env,
                                    stdin=subprocess.DEVNULL)
             except (OSError, subprocess.SubprocessError) as ex:
                 with log_path.open("a") as fh:
                     fh.write(f"[{used}] error: {ex}\n")
+                reasons.append(f"{used}: {type(ex).__name__}")
                 continue
             combined = (r.stdout + "\n" + r.stderr).strip()
             with log_path.open("a") as fh:
@@ -133,11 +167,14 @@ def run_worker(job_id, folder, prompt, title):
                 output = final_msg.splitlines()[0][:220] if final_msg else ""
                 ok = True
                 break
+            reasons.append(f"{used}: {failure_reason(combined)}")
         import re
         needs_human = (not ok) or bool(re.search(
             r"action requise|mot de passe|2fa|captcha|décision|à toi|needs? (?:you|human|action)",
             final_msg if ok else "", re.I))
         if needs_human:
+            if not ok:
+                output = "Not repaired, no model answered:\n" + "\n".join(f"- {x}" for x in reasons)
             send_telegram(f"⚠️ {title}\n{output or 'Failed — see Routines → Repairs'}")
     finally:
         pid_path.unlink(missing_ok=True)
