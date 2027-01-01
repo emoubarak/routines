@@ -208,7 +208,7 @@ def list_tasks(as_json: bool) -> None:
         _print_json(views)
         return
     for t in views:
-        state = "paused" if t["paused"] else ("inactive" if not t["active"] else "active")
+        state = "paused" if t["paused"] else "inactive" if not t["active"] else "asleep" if t.get("asleep") else "active"
         upcoming = datetime.fromtimestamp(t["next"]).strftime("%d/%m %H:%M") if t["next"] else "-"
         print(f"{t['id']:<28} {state:<9} {upcoming:<12} {t['when_text'] or t.get('when') or '-':<34} {t['engine']}"
               + (f"   ! {' ; '.join(t['problems'])}" if t["problems"] else ""))

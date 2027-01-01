@@ -92,6 +92,7 @@ it generated, and starts an enabled timer that is inactive. `./routines apply --
 | `notify` | Telegram: `echec` (on failure, default), `toujours` (always), `jamais` (never; drafts are still reported) |
 | `time_limit`, `retries`, `retry_minutes` | minutes (default 30), new attempts (default 1), minutes between them (default 20) |
 | `after`, `after_max` | tasks to wait for, and for how many minutes (default 90) |
+| `needed` | command, as a list, asked before each scheduled run: exit code 3 means nothing to do (the reason on stdout), so the task sleeps, with no run in the history, and wakes up by itself when the answer changes. Any other exit code runs it. "Run now" never asks |
 | `active`, `waiting` | not scheduled when `active = false`; `waiting` says why and blocks "Run" |
 | `env_file` | `KEY=value` file added to the environment of each run |
 

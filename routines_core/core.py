@@ -81,7 +81,7 @@ class Unavailable(Refused):
 TYPES = {"name": str, "description": str, "project": str, "group": str, "directory": str, "when": str, "catch_up": bool, "engine": str,
          "model": str, "instructions": str, "command": list, "profile": str, "sites": list, "output": str, "notify": str,
          "time_limit": int, "active": bool, "waiting": str, "retries": int, "retry_minutes": int,
-         "env_file": str, "after": list, "after_max": int}
+         "env_file": str, "after": list, "after_max": int, "needed": list}
 TYPE_NAMES = {str: "text", bool: "true or false", list: "a list", int: "a whole number"}
 DRAFT_STATUSES = ("a_valider", "valide", "rejete", "publie")
 
@@ -198,6 +198,8 @@ def check_sheet(t: dict) -> list[str]:
         problems.append("retry_minutes: a number of minutes between 1 and 1440")
     if not 1 <= int(t.get("after_max", 90)) <= 600:
         problems.append("after_max: a number of minutes between 1 and 600")
+    if t.get("needed") == []:
+        problems.append("\u201cneeded\u201d must be a list, e.g. [\"python3\", \"-I\", \"inbox.py\", \"--needed\"]")
     for a in t.get("after") or []:
         # an upstream task that no longer exists is not a reason to drop this one's timer: the run says "task not found" (_upstream_state)
         if not ID_RX.match(a) or a == t["id"]:
@@ -1048,6 +1050,34 @@ def _on_sigterm(signum, frame):
     raise SystemExit(143)
 
 
+NOTHING_TO_DO = 3   # exit code of a `needed` command: 1 and 2 are those of a script that crashed or was misused
+BY_ITSELF = ("minuteur", "reessai", "rattrapage", "limite")   # a run nobody asked for by hand
+_ASLEEP = {}   # task id -> (command, reason, valid until): the page reads the tasks every few seconds
+
+
+def asleep(t: dict, fresh: bool = False) -> str:
+    """Why the task has nothing to do right now, "" when it has. Its `needed` command says so: exit code 3, the reason on
+    stdout. Any other answer (an error, a timeout) means it runs: a broken check must show up as a failed run, never as
+    a task that sleeps for ever. Nothing is stored: the task wakes up by itself as soon as the command changes its mind."""
+    command = t.get("needed")
+    if not command:
+        return ""
+    known = _ASLEEP.get(t["id"])
+    if not fresh and known and known[0] == command and time.time() < known[2]:
+        return known[1]
+    reason = ""
+    try:
+        env = {k: v for k, v in _env(t, DATA).items() if k not in ("ROUTINES_RUN", "ROUTINES_PASSAGE", "DRAFTS_DIR")}   # no run yet
+        p = subprocess.run(command, cwd=folder_of(t), env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                           errors="replace", timeout=10)
+        if p.returncode == NOTHING_TO_DO:
+            reason = " ; ".join(l.strip() for l in p.stdout.splitlines() if l.strip())[:300] or "nothing to do"
+    except (OSError, subprocess.SubprocessError, Refused) as exc:
+        print(f"{t['id']}: its `needed` command did not answer ({exc})", file=sys.stderr)
+    _ASLEEP[t["id"]] = (command, reason, time.time() + 60)
+    return reason
+
+
 def launch(ident: str, by: str = "terminal") -> int:
     _PC_STOP[0] = False
     _SYSTEMD_STOP[0] = False
@@ -1073,6 +1103,10 @@ def launch(ident: str, by: str = "terminal") -> int:
     if request.exists():
         by = request.read_text().strip()[:20] or by
         request.unlink(missing_ok=True)
+    if by in BY_ITSELF and (reason := asleep(t, fresh=True)):   # no run, no line in the history
+        print(f"\u201c{t['name']}\u201d is asleep: {reason}")
+        lock.__exit__(None, None, None)
+        return 0
     signal.signal(signal.SIGTERM, _on_sigterm)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     while run_dir(ident, stamp).exists():   # two runs within the same second
@@ -2070,12 +2104,13 @@ def _task_view(t: dict, pauses: dict, mins: dict, latest_runs: dict) -> dict:
     spinning = bool(m) and t["id"] not in pauses and t.get("active") is True and bool(latest and latest.get("status") == "en_cours")
     if (next_run is not None and next_run <= time.time()) or (next_run is None and spinning):
         next_run = q["next_runs"][0] if q and q["next_runs"] else None
+    sleeping = asleep(t) if t.get("active") is True and t["id"] not in pauses and not problems else ""
     engine_key = t.get("model") or "" if t.get("engine") == "script" else t.get("engine", "")
     return {**{k: t.get(k) for k in ("id", "name", "description", "project", "engine", "model", "output", "notify", "time_limit",
                                      "active", "waiting", "when", "profile", "sites", "file", "instructions", "command", "directory")},
             "when_text": q["text"] if q else "", "problems": problems, "paused": t["id"] in pauses,
             "paused_by": pauses.get(t["id"], {}).get("by", ""), "pause_reason": pauses.get(t["id"], {}).get("reason", ""),
-            "next": next_run,
+            "asleep": sleeping, "next": None if sleeping else next_run,
             "engine_text": _engine_text(str(t.get("engine", "")), str(t.get("model") or "")),
             "engine_family": _engine_family(str(engine_key)),
             "running": bool(latest and latest.get("status") == "en_cours"), "last": latest}

@@ -358,7 +358,7 @@ function scheduleView() {
   const agentFamily = m => !m || m === "-" ? "none" : /local/i.test(m) ? "local" : /openrouter/i.test(m) ? "openrouter" : /agy|gemini/i.test(m) ? "agy" : "other";
   const keepAI = family => f.ai === "all" || (family || "none") === f.ai;
   const tasks = e.tasks.filter(t => keepTask(t.name, t.description + " " + t.project + " " + (t.engine_text || "")) &&
-    (f.state === "all" || (f.state === "active" ? t.active && !t.paused : (t.paused || !t.active))) &&
+    (f.state === "all" || (f.state === "active" ? t.active && !t.paused && !t.asleep : (t.paused || !t.active || t.asleep))) &&
     keepAI(t.engine_family));
   const mins = e.others.timers.filter(m => keepTask(m.name, m.command) && (f.state !== "pause" || !m.active) && keepAI("none"));
   const agents = e.others.agents.filter(j => keepTask(j.name) && (f.state !== "pause" || j.paused) && keepAI(agentFamily(j.engine)));
@@ -382,10 +382,10 @@ function scheduleView() {
   if (show("routines")) {
     h += `<section><div class="head"><h2>Routines tasks<span class="count-n">${tasks.length}</span></h2></div>`;
     const headerRow = '<div class="row header-row l-grid"><div>Task</div><div>When</div><div>Next run</div><div>Last run</div><div class="acts"></div></div>';
-    // with no filter or search: paused or inactive tasks fold under the running ones
-    const range = f.state === "all" && !q ? tasks.filter(t => (t.paused || !t.active) && t.paused_by !== "script" && !t.problems.length && !t.running) : [];
+    // with no filter or search: paused, inactive or sleeping tasks fold under the running ones
+    const range = f.state === "all" && !q ? tasks.filter(t => (t.paused || !t.active || t.asleep) && t.paused_by !== "script" && !t.problems.length && !t.running) : [];
     const shown = tasks.filter(t => !range.includes(t));
-    h += tasks.length ? `${shown.length ? `<div class="rows">${headerRow}${shown.map(taskRow).join("")}</div>` : ""}${range.length ? `<details class="fold more"><summary>Paused or inactive (${range.length})</summary><div class="rows">${range.map(taskRow).join("")}</div></details>` : ""}`
+    h += tasks.length ? `${shown.length ? `<div class="rows">${headerRow}${shown.map(taskRow).join("")}</div>` : ""}${range.length ? `<details class="fold more"><summary>Paused, asleep or inactive (${range.length})</summary><div class="rows">${range.map(taskRow).join("")}</div></details>` : ""}`
       : `<div class="empty">${e.tasks.length ? "No tasks match the filters." : "No tasks yet."}<button class="btn pri" data-act="new-task">${ic("plus", 14)}Create a task</button></div>`;
     h += "</section>";
   }
@@ -420,11 +420,11 @@ function scheduleView() {
 }
 function taskRow(t) {
   const d = t.last;
-  const state = t.problems.length ? pill("bad", "Task file rejected") : t.running ? pill("run", "Running") : t.paused ? pill("idle", "Paused") : !t.active ? pill("idle", t.waiting ? "Waiting" : "Inactive") : "";
+  const state = t.problems.length ? pill("bad", "Task file rejected") : t.running ? pill("run", "Running") : t.paused ? pill("idle", "Paused") : !t.active ? pill("idle", t.waiting ? "Waiting" : "Inactive") : t.asleep ? pill("idle", "Asleep") : "";
   const meta = [t.project, t.engine_text].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join("");
   return `<div class="row clickable l-grid" data-href="#task/${esc(t.id)}" role="link" tabindex="0"><div class="name has-logo">${logo(t.logo_project)}${esc(t.name)} ${state}<small class="meta" title="${esc([t.project, t.engine_text].filter(Boolean).join(", "))}">${meta}</small></div>
     <div class="cell">${esc(t.when_text || t.when || "not scheduled")}</div>
-    <div class="cell">${t.next ? nextCell(t.next) : `<span class="muted">${t.paused ? "paused" : !t.active ? "inactive" : "none planned"}</span>`}</div>
+    <div class="cell">${t.next ? nextCell(t.next) : `<span class="muted"${t.asleep ? ` title="${esc(t.asleep)}"` : ""}>${t.paused ? "paused" : !t.active ? "inactive" : t.asleep ? "when needed" : "none planned"}</span>`}</div>
     <div class="cell">${d ? `${status(d.status)}<small>${relative(d.started)}</small>` : '<span class="muted">never run</span>'}</div>
     <div class="acts"><button class="btn" data-act="run" data-id="${esc(t.id)}" aria-label="Run ${esc(t.name)}" ${unavailable(blockedReason(t))}>Run</button>
       ${t.active ? `<button class="btn ghost" data-act="${t.paused ? "resume" : "pause"}" data-id="${esc(t.id)}" aria-label="${t.paused ? "Resume" : "Pause"} ${esc(t.name)}">${t.paused ? "Resume" : "Pause"}</button>` : ""}</div></div>`;
@@ -585,17 +585,18 @@ function historyView() {
 async function taskView(id) {
   const [d, mo] = await Promise.all([api(`/api/task?id=${encodeURIComponent(id)}`), engines().catch(() => null)]);
   const t = d.sheet, view = S.state.tasks.find(x => x.id === id) || {};
-  const state = d.problems.length ? pill("bad", "Task file rejected") : view.running ? pill("run", "Running") : d.paused ? pill("idle", "Paused") : !t.active ? pill("idle", t.waiting ? "Waiting" : "Inactive") : pill("ok", "Active");
+  const state = d.problems.length ? pill("bad", "Task file rejected") : view.running ? pill("run", "Running") : d.paused ? pill("idle", "Paused") : !t.active ? pill("idle", t.waiting ? "Waiting" : "Inactive") : view.asleep ? pill("idle", "Asleep") : pill("ok", "Active");
   const sub = `${state}${t.description ? `<span>${esc(t.description)}</span>` : ""}`;
   let h = title(t.name, sub,
     `<button class="btn pri" data-act="run" data-id="${esc(id)}" ${unavailable(blockedReason({...view, problems: d.problems, waiting: t.waiting}))}>${ic("play", 14)}Run now</button>${t.active ? `<button class="btn" data-act="${d.paused ? "resume" : "pause"}" data-id="${esc(id)}">${d.paused ? "Resume" : "Pause"}</button>` : ""}`,
     `<a href="#schedule">Schedule</a>${ic("chevr", 12)}<span>${esc(t.name)}</span>`);
   if (d.problems.length) h += `<div class="alerts"><div class="alert severe">${alertIcon("xcircle")}<div><b>This task file is not run by the schedule</b><div class="det">${esc(d.problems.join("; "))}</div></div></div></div>`;
   if (t.waiting) h += `<div class="alerts" style="margin-top:10px"><div class="alert attention">${alertIcon("alert")}<div><b>Waiting</b><div class="det">${esc(t.waiting)}</div></div></div></div>`;
+  if (view.asleep) h += `<div class="alerts" style="margin-top:10px"><div class="alert info">${alertIcon("info")}<div><b>Asleep: nothing to do right now</b><div class="det">${esc(view.asleep)}. It checks at each scheduled time and runs again by itself as soon as there is something to do.</div></div></div></div>`;
   const field = (l, v, s = "", cls = "") => `<div class="field ${cls}"><div class="l">${l}</div><div class="v">${v}${s ? `<small>${s}</small>` : ""}</div></div>`;
   h += `<section><div class="grid two">
     ${field("When", esc(view.when_text || t.when || "not scheduled"), esc(t.when || ""))}
-    ${field("Next runs", d.next_runs.length && t.active && !d.paused ? d.next_runs.map(p => esc(dateText(p))).join("<br>") : esc(d.paused ? "paused" : !t.active ? "inactive" : "none planned"))}
+    ${field("Next runs", d.next_runs.length && t.active && !d.paused && !view.asleep ? d.next_runs.map(p => esc(dateText(p))).join("<br>") : esc(d.paused ? "paused" : !t.active ? "inactive" : view.asleep ? "when there is something to do" : "none planned"))}
     ${field("Engine", esc(view.engine_text || engineLabel(mo, t.engine)), t.engine === "browsie" ? esc(`profile ${t.profile || "?"}${Array.isArray(t.sites) && t.sites.length ? " / " + t.sites.join(", ") : ""}`) : "")}
     ${field("Project", esc(t.project || t.group || "none"), esc(t.directory || t.dossier || ""))}
     ${field("Output", esc({resultat: "A result to read", brouillons: "Drafts to review"}[t.output] || t.output))}
